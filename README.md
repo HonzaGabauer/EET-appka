@@ -9,6 +9,25 @@ jsou v [CLAUDE.md](CLAUDE.md), specifikace Finanční správy v [docs/spec](docs
 | --- | --- |
 | `eet-core` | Sdílený JVM kód (Android i desktop): sestavení datové zprávy, exc-c14n kanonická podoba `soap:Body`, podpis XML-DSig ve WS-Security (RSA-SHA256, SHA-256, BinarySecurityToken), načtení `.p12`, parser odpovědi. Bez závislostí, jen `java.security`, `java.time`, `javax.xml.parsers`. |
 
+| `eet-cli` | Konzolový spouštěč pro ruční test spojení: podepíše a pošle zprávu, vypíše odpověď. Jen JVM, HTTP přes `java.net.http`. |
+
+## Test spojení s EET (konzole)
+
+Pošle ověřovací zprávu (`overeni="true"`, nic se neeviduje). Bez voleb použije první
+`certs/CA_EET-Playground-*.p12` a heslo z `certs/password_pokladni_cert_playground.txt`.
+Prostředí (playground / produkce) se určí podle vydavatele certifikátu. Úspěch je `Kód: 0`.
+
+```powershell
+.\gradlew.bat :eet-cli:run -q
+```
+
+Další volby (vlastní certifikát, DIČ, částka, `--xml` pro výpis zpráv, `--evidovat` pro testovací
+tržbu s POK, povolené jen na playgroundu) vypíše:
+
+```powershell
+.\gradlew.bat :eet-cli:run -q --args="--napoveda"
+```
+
 ## Build a testy
 
 Potřeba je JDK 17+. Gradle si stáhne wrapper.
