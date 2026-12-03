@@ -93,7 +93,7 @@ SELECT count(*) FROM trzba WHERE stav = 'CEKA';
 
 -- Nejstarší čekající tržba – pro varování po 24 h a lhůtu 48 h.
 nejstarsiCekajici:
-SELECT min(dat_trzby_ms) AS nejstarsi FROM trzba WHERE stav = 'CEKA';
+SELECT min(dat_trzby_ms) AS nejstarsi, min(pristi_pokus_ms) AS pristiPokus FROM trzba WHERE stav = 'CEKA';
 
 dne:
 SELECT * FROM trzba

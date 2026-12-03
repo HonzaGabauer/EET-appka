@@ -1,0 +1,106 @@
+package cz.eet.app.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Store
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.eet.app.BuildConfigInfo
+import cz.eet.app.Vzhled
+
+@Composable
+fun NastaveniScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?) -> Unit) {
+    val vzhled by vm.vzhled.collectAsStateWithLifecycle()
+    val subjekty by vm.subjekty.collectAsStateWithLifecycle()
+    val fronta by vm.stavFronty.collectAsStateWithLifecycle()
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Nadpis("Subjekty")
+        subjekty.forEach { s ->
+            val dnu = AppViewModel.dnuDoKonce(s.cert_platnost_do)
+            ListItem(
+                headlineContent = { Text(s.nazev) },
+                supportingContent = {
+                    Text(
+                        "${s.dic} · jednotka ${s.id_jednotky} · pokladna ${s.id_pokl}\n" + when {
+                            s.cert_alias == null -> "Bez certifikátu"
+                            dnu != null && dnu < 0 -> "Certifikát vypršel!"
+                            dnu != null && dnu <= 30 -> "Certifikát vyprší za $dnu dní"
+                            else -> "Certifikát platí"
+                        },
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Store, null) },
+                modifier = Modifier.selectable(selected = false, onClick = { otevritSubjekt(s.id) }),
+            )
+        }
+        TextButton(onClick = { otevritSubjekt(null) }) {
+            Icon(Icons.Filled.Add, null)
+            Spacer(Modifier.size(8.dp))
+            Text("Přidat subjekt")
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+        Nadpis("Fronta odesílání")
+        Text(
+            if (fronta.cekajicich == 0L) "Všechny tržby jsou odeslané." else "Čeká na odeslání: ${fronta.cekajicich}",
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+        if (fronta.cekajicich > 0) OutlinedButton(onClick = vm::odeslatFrontuTed) { Text("Odeslat teď") }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+        Nadpis("Vzhled")
+        Vzhled.entries.forEach { v ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = vzhled == v, onClick = { vm.nastavitVzhled(v) }, role = Role.RadioButton)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = vzhled == v, onClick = null)
+                Spacer(Modifier.size(12.dp))
+                Text(v.popis)
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+        Nadpis("O aplikaci")
+        Text(
+            "EET pokladna ${BuildConfigInfo.verze}\nZdarma, bez reklam, open source (GPL-3.0). " +
+                "Data zůstávají v telefonu; ven jdou jen na Finanční správu.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "Export a záloha na Google Drive připravujeme.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+fun Nadpis(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
+}

@@ -1,6 +1,8 @@
 package cz.eet.data
 
 import cz.eet.core.EetCredentials
+import cz.eet.core.EetEnvironment
+import cz.eet.core.EetVarovani
 import cz.eet.data.db.Subjekt
 
 public enum class ZpusobPlatby { HOTOVE, KARTA, QR }
@@ -31,6 +33,16 @@ public data class StavFronty(
     val varovat: Boolean,
     /** Nejstarší čeká déle než 48 h – zákonná lhůta pro dodatečné odeslání uplynula. */
     val lhutaPrekrocena: Boolean,
+    /** Kdy je na řadě nejbližší pokus (epoch ms) – pro naplánování workeru; null = nic nečeká. */
+    val pristiPokusMs: Long? = null,
+)
+
+/** Výsledek „Otestovat nastavení“. [prostredi] null = zpráva se ani neodeslala. */
+public data class VysledekOvereni(
+    val uspech: Boolean,
+    val popis: String,
+    val varovani: List<EetVarovani>,
+    val prostredi: EetEnvironment?,
 )
 
 /** Výsledek jednoho průchodu frontou. */

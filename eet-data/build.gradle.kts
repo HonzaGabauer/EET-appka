@@ -32,7 +32,8 @@ sqldelight {
 dependencies {
     api(project(":eet-core"))
     api(libs.ktor.client.core)
-    implementation(libs.coroutines.core)
+    api(libs.coroutines.core)
+    api(libs.sqldelight.coroutines)
 
     testImplementation(testFixtures(project(":eet-core")))
     testImplementation(libs.sqldelight.sqlite.driver)

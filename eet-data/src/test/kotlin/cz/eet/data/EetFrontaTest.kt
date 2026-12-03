@@ -202,6 +202,50 @@ class EetFrontaTest {
     }
 
     @Test
+    fun `overeni nastaveni posle overovaci zpravu a nespotrebuje poradove cislo`() = runTest {
+        val brana = FalesnaBrana(
+            ok(Odpovedi.chyba(0, "Datovou zpravu evidovane trzby v overovacim modu se podarilo zpracovat")),
+            ok(Odpovedi.chyba(4, "Neplatny podpis SOAP zpravy")),
+            EetSpojeni.Selhalo("UnknownHostException"),
+        )
+        val f = fronta(brana)
+        val s = pokladna.subjekt(subjekt)!!
+
+        val ok = f.overitNastaveni(s)
+        assertTrue(ok.uspech, ok.popis)
+        assertEquals(EetEnvironment.PRODUCTION, ok.prostredi)
+        val xml = brana.odeslane.single().second.xml
+        assertContains(xml, "overeni=\"true\"")
+        assertContains(xml, "porad_cis=\"OVERENI\"")
+        assertEquals(1L, pokladna.subjekt(subjekt)!!.dalsi_porad_cis)
+
+        val spatne = f.overitNastaveni(s)
+        assertEquals(false, spatne.uspech)
+        assertContains(spatne.popis, "kód 4")
+        assertEquals(false, f.overitNastaveni(s).uspech)
+
+        val bezCert = fronta(FalesnaBrana()) { throw EetCertificateException("Subjekt nemá certifikát.") }.overitNastaveni(s)
+        assertEquals(false, bezCert.uspech)
+        assertNull(bezCert.prostredi)
+    }
+
+    @Test
+    fun `overeni upozorni na nesoulad DIC s certifikatem`() = runTest {
+        val jiny = pokladna.pridatSubjekt("Jiný", "CZ00000019", 24, "A")
+        val r = fronta(FalesnaBrana(ok(Odpovedi.chyba(0, "ok")))).overitNastaveni(pokladna.subjekt(jiny)!!)
+        assertTrue(r.uspech)
+        assertContains(r.popis, "certifikát je vydaný pro CZ1234567890")
+    }
+
+    @Test
+    fun `stav fronty rika kdy je dalsi pokus`() = runTest {
+        val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        assertEquals(t.pristi_pokus_ms, pokladna.stavFronty().pristiPokusMs)
+        fronta(FalesnaBrana(EetSpojeni.Selhalo("x"))).odeslat(t.id)
+        assertEquals(clock.millis() + 60_000, pokladna.stavFronty().pristiPokusMs)
+    }
+
+    @Test
     fun `odstupy mezi pokusy`() {
         assertEquals(listOf(1L, 2, 5, 10, 30, 60, 60), (1L..7L).map { EetFronta.odstup(it).toMinutes() })
     }

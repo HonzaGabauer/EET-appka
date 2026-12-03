@@ -1,12 +1,14 @@
 package cz.eet.data
 
 import cz.eet.core.EetCertificateException
+import cz.eet.core.EetFormat
 import cz.eet.core.EetMessageBuilder
 import cz.eet.core.EetOdpoved
 import cz.eet.core.EetResponseParser
 import cz.eet.core.EetValidationException
 import cz.eet.core.EetVysledek
 import cz.eet.data.db.EetDatabase
+import cz.eet.data.db.Subjekt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +58,49 @@ public class EetFronta(
             }
         }
         return SouhrnFronty(odeslano, opakovat, chyba, preskoceno)
+    }
+
+    /**
+     * „Otestovat nastavení“: pošle ověřovací zprávu (`overeni="true"`, nic se neeviduje) s údaji
+     * subjektu a jeho certifikátem. Úspěch = kód 0. Pořadové číslo se nespotřebuje.
+     */
+    public suspend fun overitNastaveni(subjekt: Subjekt): VysledekOvereni {
+        val pripraveno = withContext(io) {
+            try {
+                val creds = certifikaty.certifikat(subjekt)
+                val trzba = cz.eet.core.Trzba(
+                    eicPopl = subjekt.dic,
+                    idJednotky = subjekt.id_jednotky.toInt(),
+                    idPokl = subjekt.id_pokl,
+                    poradCis = "OVERENI",
+                    datTrzby = EetFormat.dateTime(clock.instant()),
+                    celkTrzbaHalere = 100,
+                )
+                Triple(creds, EetMessageBuilder.build(trzba, creds, prvniZaslani = true, overeni = true, datOdesl = clock.instant()), null)
+            } catch (e: EetCertificateException) {
+                Triple(null, null, "Certifikát: ${e.message}")
+            } catch (e: EetValidationException) {
+                Triple(null, null, e.message ?: "Neplatné nastavení subjektu")
+            }
+        }
+        val (creds, zprava, chybaPripravy) = pripraveno
+        if (creds == null || zprava == null) return VysledekOvereni(false, chybaPripravy!!, emptyList(), null)
+
+        val nesoulad = creds.eic?.takeIf { it != subjekt.dic }
+            ?.let { " Pozor: certifikát je vydaný pro $it, subjekt má DIČ ${subjekt.dic}." }.orEmpty()
+        return when (val s = transport.odeslat(creds.environment, zprava)) {
+            is EetSpojeni.Selhalo -> VysledekOvereni(false, "Spojení s EET selhalo: ${s.popis}", emptyList(), creds.environment)
+            is EetSpojeni.Odpoved -> {
+                val o = EetResponseParser.parse(s.telo)
+                val (ok, popis) = when (o) {
+                    is EetOdpoved.Chyba -> if (o.kod == 0) true to "Nastavení je v pořádku, EET zprávu přijala." else
+                        false to (if (o.kod == -1) "EET je dočasně nedostupná (kód -1), zkuste to později." else popisChyby(o.kod, o.text))
+                    is EetOdpoved.Potvrzeni -> true to "EET vrátila potvrzení."
+                    is EetOdpoved.Neplatna -> false to "HTTP ${s.httpStatus}: ${o.duvod}"
+                }
+                VysledekOvereni(ok, popis + nesoulad, o.varovani, creds.environment)
+            }
+        }
     }
 
     /** Jeden pokus o odeslání. Vrací nový stav, nebo null, když tržbu mezitím zpracovává někdo jiný. */

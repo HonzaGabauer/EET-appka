@@ -2,6 +2,9 @@ package cz.eet.data
 
 import cz.eet.core.EetFormat
 import cz.eet.core.EetValidationException
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
 import cz.eet.data.db.EetDatabase
 import cz.eet.data.db.SouctyPoDnech
 import cz.eet.data.db.Subjekt
@@ -9,6 +12,10 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import cz.eet.core.Trzba as EetTrzba
 import cz.eet.data.db.Trzba as DbTrzba
 
@@ -16,7 +23,11 @@ import cz.eet.data.db.Trzba as DbTrzba
  * Práce s tržbami a subjekty v lokální databázi. Nic neposílá – odeslání dělá [EetFronta].
  * Volání jsou blokující (SQLite); z UI je volejte mimo hlavní vlákno.
  */
-public class Pokladna(private val db: EetDatabase, private val clock: Clock = Clock.systemUTC()) {
+public class Pokladna(
+    private val db: EetDatabase,
+    private val clock: Clock = Clock.systemUTC(),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
 
     // --- subjekty --------------------------------------------------------------------------
 
@@ -126,15 +137,36 @@ public class Pokladna(private val db: EetDatabase, private val clock: Clock = Cl
 
     public fun stavFronty(): StavFronty {
         val pocet = db.trzbaQueries.pocetCekajicich().executeAsOne()
-        val nejstarsi = db.trzbaQueries.nejstarsiCekajici().executeAsOne().nejstarsi
+        val n = db.trzbaQueries.nejstarsiCekajici().executeAsOne()
+        return stav(pocet, n.nejstarsi, n.pristiPokus)
+    }
+
+    private fun stav(pocet: Long, nejstarsi: Long?, pristiPokus: Long?): StavFronty {
         val ceka = nejstarsi?.let { Duration.ofMillis(clock.millis() - it) }
         return StavFronty(
             cekajicich = pocet,
             nejstarsiMs = nejstarsi,
             varovat = ceka != null && ceka >= VAROVANI_PO,
             lhutaPrekrocena = ceka != null && ceka >= LHUTA,
+            pristiPokusMs = pristiPokus,
         )
     }
+
+    // --- reaktivní dotazy pro UI (znovu se vyhodnotí při každé změně tabulek) ---------------
+
+    public fun subjektyFlow(): Flow<List<Subjekt>> = db.subjektQueries.vsechny().asFlow().mapToList(io)
+
+    public fun trzbyDneFlow(den: LocalDate, subjektId: Long? = null): Flow<List<DbTrzba>> =
+        db.trzbaQueries.dne(den.toString(), subjektId).asFlow().mapToList(io)
+
+    public fun souctyFlow(od: LocalDate, do_: LocalDate, subjektId: Long? = null): Flow<List<SouctyPoDnech>> =
+        db.trzbaQueries.souctyPoDnech(od.toString(), do_.toString(), subjektId).asFlow().mapToList(io)
+
+    /** Stav fronty; přepočítá se při změně tržeb (lhůty 24/48 h se ale samy s časem nepřepočtou). */
+    public fun stavFrontyFlow(): Flow<StavFronty> =
+        db.trzbaQueries.nejstarsiCekajici().asFlow().mapToOne(io).map { n ->
+            stav(db.trzbaQueries.pocetCekajicich().executeAsOne(), n.nejstarsi, n.pristiPokus)
+        }
 
     public companion object {
         /** Po této době čekání appka varuje. */

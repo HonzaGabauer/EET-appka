@@ -9,6 +9,7 @@ jsou v [CLAUDE.md](CLAUDE.md), specifikace Finanční správy v [docs/spec](docs
 | --- | --- |
 | `eet-core` | Sdílený JVM kód (Android i desktop): sestavení datové zprávy, exc-c14n kanonická podoba `soap:Body`, podpis XML-DSig ve WS-Security (RSA-SHA256, SHA-256, BinarySecurityToken), načtení `.p12`, parser odpovědi. Bez závislostí, jen `java.security`, `java.time`, `javax.xml.parsers`. |
 | `eet-data` | Sdílená databáze (SQLDelight, SQL kompatibilní se SQLite 3.18 z Androidu 8) a fronta odesílání: subjekty, tržby, pořadová čísla, storno, denní součty, opakování při -1 a výpadku sítě, lhůty 24/48 h. Odesílání přes Ktor (engine dodá platforma). |
+| `app` | Android appka (minSdk 26, Jetpack Compose, Material 3): Pokladna, Tržby, Nastavení, Subjekt a certifikát. Certifikáty šifrované klíčem z Android Keystore, fronta na pozadí přes WorkManager, HTTP přes Ktor + OkHttp. |
 | `eet-cli` | Konzolový spouštěč pro ruční test spojení: podepíše a pošle zprávu, vypíše odpověď. Jen JVM, Ktor s enginem z JDK. |
 
 ## Test spojení s EET (konzole)
@@ -27,6 +28,22 @@ cestou jako appka, tedy přes databázi a frontu odesílání:
 
 ```powershell
 .\gradlew.bat :eet-cli:run -q --args="--napoveda"
+```
+
+## Android appka
+
+Potřeba je Android SDK (platforma 36, build-tools 36.0.0). Cestu k SDK čte Gradle z
+`local.properties` (`sdk.dir=…`, soubor je v `.gitignore`) nebo z proměnné `ANDROID_HOME`.
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
+
+APK je pak v `appuild\outputspk\debugpp-debug.apk`. Na telefon ho nainstaluješ přes USB
+(zapnuté ladění USB):
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-toolsdb.exe" install -r appuild\outputspk\debugpp-debug.apk
 ```
 
 ## Build a testy
