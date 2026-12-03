@@ -1,0 +1,24 @@
+# Gradle / IDE
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+.idea/
+*.iml
+.kotlin/
+out/
+.DS_Store
+
+# Certifikáty, klíče a hesla – nikdy necommitovat
+*.p12
+*.pfx
+*.pem
+*.key
+*.jks
+*.keystore
+*.crt
+*.cer
+password*.txt
+*heslo*
+.env
+.env.*
