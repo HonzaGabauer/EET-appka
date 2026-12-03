@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +50,15 @@ class MainActivity : ComponentActivity() {
                 Vzhled.SYSTEM -> isSystemInDarkTheme()
                 Vzhled.SVETLY -> false
                 Vzhled.TMAVY -> true
+            }
+            // Ikony systémových lišt podle zvoleného vzhledu (ne jen podle systému).
+            DisposableEffect(tmavy) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { tmavy },
+                    // Stejné závoje jako výchozí enableEdgeToEdge (Android 8 nemá tmavé ikony navigační lišty).
+                    navigationBarStyle = SystemBarStyle.auto(0xE6FFFFFF.toInt(), 0x801B1B1B.toInt()) { tmavy },
+                )
+                onDispose {}
             }
             EetTheme(tmavy) { Aplikace(vm) }
         }

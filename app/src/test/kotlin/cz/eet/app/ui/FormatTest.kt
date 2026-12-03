@@ -45,4 +45,14 @@ class FormatTest {
         assertEquals("1${n}250,5", vstup("1250,5").zobrazeni)
         assertEquals("0", vstup("").zobrazeni)
     }
+
+    @Test
+    fun `kratky duvod cekani`() {
+        assertEquals(
+            "Bez připojení k internetu.",
+            kratkyDuvod("Spojení s EET selhalo: Bez připojení k internetu (server EET nelze najít). (UnknownHostException: x)"),
+        )
+        assertEquals("EET je dočasně nedostupná.", kratkyDuvod("EET dočasně nedostupná (kód -1): text"))
+        assertNull(kratkyDuvod(null))
+    }
 }

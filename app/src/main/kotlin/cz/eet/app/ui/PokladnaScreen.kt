@@ -43,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -187,7 +189,7 @@ private fun FrontaBanner(f: StavFronty) {
         f.cekajicich > 0 -> Text(
             "Čeká na odeslání: ${f.cekajicich}",
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
 }
@@ -218,12 +220,12 @@ fun Upozorneni(
 private fun VysledekKarta(v: VysledekEvidence, zavrit: () -> Unit) {
     val (barva, ikona, nadpis, popis) = when (v) {
         is VysledekEvidence.Odeslano -> Ctverice(
-            Color(0xFF2E7D32), Icons.Filled.CheckCircle, "Odesláno",
+            barvaOdeslano(), Icons.Filled.CheckCircle, "Odesláno",
             "POK ${v.pok}" + if (v.test) "\nTestovací prostředí – není platné potvrzení!" else "",
         )
         is VysledekEvidence.Ceka -> Ctverice(
-            Color(0xFFEF6C00), Icons.Filled.Schedule, "Uloženo, čeká na odeslání",
-            "Odešle se automaticky, jakmile bude EET dostupná." + (v.duvod?.let { "\n$it" } ?: ""),
+            barvaCeka(), Icons.Filled.Schedule, "Uloženo, čeká na odeslání",
+            listOfNotNull(kratkyDuvod(v.duvod), "Odešle se automaticky, jakmile bude EET dostupná.").joinToString("\n"),
         )
         is VysledekEvidence.Chyba -> Ctverice(MaterialTheme.colorScheme.error, Icons.Filled.Error, "Chyba", v.text)
     }
@@ -239,9 +241,17 @@ private fun VysledekKarta(v: VysledekEvidence, zavrit: () -> Unit) {
             if (v is VysledekEvidence.Odeslano) Text("č. ${v.poradCis}", style = MaterialTheme.typography.bodySmall)
             if (v is VysledekEvidence.Ceka) Text("č. ${v.poradCis}", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
-            Text(popis, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(popis, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** Důvod čekání pro kartu – bez technického detailu (ten je v detailu tržby). */
+internal fun kratkyDuvod(duvod: String?): String? = when {
+    duvod == null -> null
+    duvod.startsWith("Spojení s EET selhalo: ") -> duvod.removePrefix("Spojení s EET selhalo: ").substringBefore(" (").trimEnd('.') + "."
+    duvod.startsWith("EET dočasně nedostupná") -> "EET je dočasně nedostupná."
+    else -> "EET neodpověděla."
 }
 
 private data class Ctverice(
@@ -278,3 +288,10 @@ private fun Klavesnice(stisk: (Char) -> Unit, smazat: () -> Unit, vymazat: () ->
         }
     }
 }
+
+/** Barvy stavů – ve tmavém režimu světlejší kvůli kontrastu. */
+@Composable
+fun barvaOdeslano(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF81C784) else Color(0xFF2E7D32)
+
+@Composable
+fun barvaCeka(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFB74D) else Color(0xFFEF6C00)

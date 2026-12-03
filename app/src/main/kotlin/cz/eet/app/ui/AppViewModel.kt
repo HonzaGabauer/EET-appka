@@ -20,11 +20,14 @@ import cz.eet.data.db.Trzba
 import cz.eet.data.stavTrzby
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -71,7 +74,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _odesilani = MutableStateFlow(false)
     val odesilani: StateFlow<Boolean> = _odesilani.asStateFlow()
 
-    fun zavritVysledek() { _vysledek.value = null }
+    /** Sleduje poslední evidovanou tržbu, aby karta výsledku ukázala odeslání z fronty. */
+    private var sledovani: Job? = null
+
+    fun zavritVysledek() {
+        sledovani?.cancel()
+        _vysledek.value = null
+    }
+
+    private fun vysledekZ(t: Trzba): VysledekEvidence = when (t.stavTrzby) {
+        StavTrzby.ODESLANO -> VysledekEvidence.Odeslano(t.castka, t.pok.orEmpty(), t.pok_test == 1L, t.porad_cis)
+        StavTrzby.CEKA -> VysledekEvidence.Ceka(t.castka, t.porad_cis, t.posledni_chyba)
+        StavTrzby.CHYBA -> VysledekEvidence.Chyba(t.castka, t.posledni_chyba ?: "Neznámá chyba")
+    }
 
     fun evidovat(castka: Long, zpusob: ZpusobPlatby) {
         val s = subjekt.value ?: return
@@ -79,12 +94,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _odesilani.value = true
         viewModelScope.launch {
             try {
+                sledovani?.cancel()
                 val t = withContext(Dispatchers.IO) { pokladna.evidovat(s.id, castka, zpusob) }
                 val po = g.fronta.odeslat(t.id) ?: t
-                _vysledek.value = when (po.stavTrzby) {
-                    StavTrzby.ODESLANO -> VysledekEvidence.Odeslano(castka, po.pok.orEmpty(), po.pok_test == 1L, po.porad_cis)
-                    StavTrzby.CEKA -> VysledekEvidence.Ceka(castka, po.porad_cis, po.posledni_chyba)
-                    StavTrzby.CHYBA -> VysledekEvidence.Chyba(castka, po.posledni_chyba ?: "Neznámá chyba")
+                sledovani?.cancel()
+                _vysledek.value = vysledekZ(po)
+                if (po.stavTrzby == StavTrzby.CEKA) {
+                    sledovani = viewModelScope.launch {
+                        pokladna.trzbaFlow(t.id).filterNotNull().drop(1).collect { _vysledek.value = vysledekZ(it) }
+                    }
                 }
                 withContext(Dispatchers.IO) { g.planovac.naplanovat() }
             } catch (e: EetValidationException) {

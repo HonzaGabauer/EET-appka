@@ -5,6 +5,7 @@ import cz.eet.core.EetValidationException
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
+import app.cash.sqldelight.coroutines.mapToOneOrNull
 import cz.eet.data.db.EetDatabase
 import cz.eet.data.db.SouctyPoDnech
 import cz.eet.data.db.Subjekt
@@ -118,6 +119,9 @@ public class Pokladna(
         }
 
     public fun trzba(id: Long): DbTrzba? = db.trzbaQueries.podleId(id).executeAsOneOrNull()
+
+    /** Tržba sledovaná v čase (např. karta výsledku, než ji fronta odešle). */
+    public fun trzbaFlow(id: Long): Flow<DbTrzba?> = db.trzbaQueries.podleId(id).asFlow().mapToOneOrNull(io)
 
     /** Tržby jednoho dne, nejnovější napřed. [subjektId] null = všechny subjekty. */
     public fun trzbyDne(den: LocalDate, subjektId: Long? = null): List<DbTrzba> =

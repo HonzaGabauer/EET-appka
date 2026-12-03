@@ -11,6 +11,11 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.content.ByteArrayContent
 import kotlinx.coroutines.CancellationException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /** Výsledek jednoho HTTP pokusu – bez výkladu obsahu (ten dělá [cz.eet.core.EetResponseParser]). */
 public sealed class EetSpojeni {
@@ -40,6 +45,23 @@ public class KtorEetTransport(private val client: HttpClient) : EetTransport {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        EetSpojeni.Selhalo("${e::class.simpleName}: ${e.message ?: "bez popisu"}")
+        EetSpojeni.Selhalo(popisSelhani(e))
+    }
+
+    public companion object {
+        /** Srozumitelný popis síťové chyby pro uživatele; technický detail v závorce. */
+        public fun popisSelhani(e: Throwable): String {
+            val detail = "${e::class.simpleName}: ${e.message ?: "bez popisu"}"
+            val pricina = generateSequence(e) { it.cause }.toList()
+            val text = when {
+                pricina.any { it is UnknownHostException } -> "Bez připojení k internetu (server EET nelze najít)."
+                pricina.any { it is ConnectException || it is NoRouteToHostException } -> "Server EET nelze kontaktovat."
+                pricina.any { it is SSLException } -> "Chyba zabezpečeného spojení (TLS) se serverem EET."
+                pricina.any { it is InterruptedIOException || it::class.simpleName.orEmpty().contains("Timeout") } ->
+                    "Server EET neodpověděl včas."
+                else -> "Síťová chyba."
+            }
+            return "$text ($detail)"
+        }
     }
 }

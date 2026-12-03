@@ -59,6 +59,20 @@ class KtorEetTransportTest {
     fun `sitova chyba je Selhalo`() = runTest {
         val engine = MockEngine { throw IOException("Connection refused") }
         val r = KtorEetTransport(HttpClient(engine)).odeslat(EetEnvironment.PLAYGROUND, zprava)
-        assertEquals("IOException: Connection refused", assertIs<EetSpojeni.Selhalo>(r).popis)
+        assertEquals("Síťová chyba. (IOException: Connection refused)", assertIs<EetSpojeni.Selhalo>(r).popis)
+    }
+
+    @Test
+    fun `offline je popsany srozumitelne`() = runTest {
+        val engine = MockEngine { throw java.net.UnknownHostException("Unable to resolve host \"pg.trzbyeet.gov.cz\"") }
+        val r = KtorEetTransport(HttpClient(engine)).odeslat(EetEnvironment.PLAYGROUND, zprava)
+        assertTrue(assertIs<EetSpojeni.Selhalo>(r).popis.startsWith("Bez připojení k internetu"))
+    }
+
+    @Test
+    fun `timeout a TLS maji vlastni popis`() {
+        assertTrue(KtorEetTransport.popisSelhani(java.net.SocketTimeoutException("read")).startsWith("Server EET neodpověděl včas."))
+        assertTrue(KtorEetTransport.popisSelhani(IOException("x", javax.net.ssl.SSLHandshakeException("hs"))).startsWith("Chyba zabezpečeného"))
+        assertTrue(KtorEetTransport.popisSelhani(java.net.ConnectException("refused")).startsWith("Server EET nelze kontaktovat."))
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -73,6 +74,7 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     var pracuji by remember { mutableStateOf(false) }
     var overeni by remember { mutableStateOf<VysledekOvereni?>(null) }
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
 
     val cert = remember(s?.cert_alias) { mutableStateOf<cz.eet.app.CertStore.Info?>(null) }
     androidx.compose.runtime.LaunchedEffect(s?.cert_alias) {
@@ -82,6 +84,7 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     val vyber = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> soubor = uri }
 
     fun ulozit(potom: (Long) -> Unit = {}) {
+        focus.clearFocus()
         scope.launch {
             val (nove, err) = vm.ulozitSubjekt(id, nazev, dic, jednotka, pokladna, iban)
             chyba = err

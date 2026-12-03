@@ -193,8 +193,8 @@ private fun RadekTrzby(t: Trzba, stornovana: Boolean, nazevSubjektu: String?, kl
 
 @Composable
 private fun StavIkona(s: StavTrzby) = when (s) {
-    StavTrzby.ODESLANO -> Icon(Icons.Filled.CheckCircle, "Odesláno", tint = Color(0xFF2E7D32))
-    StavTrzby.CEKA -> Icon(Icons.Filled.Schedule, "Čeká", tint = Color(0xFFEF6C00))
+    StavTrzby.ODESLANO -> Icon(Icons.Filled.CheckCircle, "Odesláno", tint = barvaOdeslano())
+    StavTrzby.CEKA -> Icon(Icons.Filled.Schedule, "Čeká", tint = barvaCeka())
     StavTrzby.CHYBA -> Icon(Icons.Filled.Error, "Chyba", tint = MaterialTheme.colorScheme.error)
 }
 
