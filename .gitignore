@@ -10,6 +10,7 @@ out/
 .DS_Store
 
 # Certifikáty, klíče a hesla – nikdy necommitovat
+certs/
 *.p12
 *.pfx
 *.pem

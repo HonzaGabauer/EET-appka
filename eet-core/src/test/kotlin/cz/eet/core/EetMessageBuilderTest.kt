@@ -157,7 +157,7 @@ class EetMessageBuilderTest {
     @Test
     fun `podpis testovacimi certifikaty playgroundu`() {
         val certs = TestSupport.playgroundCerts
-        assumeTrue(certs.isNotEmpty(), "nastavte EET_TEST_CERTS_DIR na složku s CA_EET-Playground-*.p12")
+        assumeTrue(certs.isNotEmpty(), "dejte CA_EET-Playground-*.p12 do certs/ nebo nastavte EET_TEST_CERTS_DIR")
         for ((name, c) in certs) {
             assertEquals(EetEnvironment.PLAYGROUND, c.environment, name)
             val eic = c.eic ?: error("$name: certifikát bez EIČ v CN")

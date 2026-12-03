@@ -54,11 +54,13 @@ object TestSupport {
 
     /**
      * Veřejné testovací certifikáty playgroundu (CA_EET-Playground-*.p12) ze složky v proměnné
-     * EET_TEST_CERTS_DIR. Heslo z EET_TEST_CERTS_PASSWORD nebo ze souboru
-     * password_pokladni_cert_playground.txt v téže složce. Bez proměnné prázdné (testy se přeskočí).
+     * EET_TEST_CERTS_DIR, jinak z `certs/` v kořeni repa (je v .gitignore). Heslo
+     * z EET_TEST_CERTS_PASSWORD nebo ze souboru password_pokladni_cert_playground.txt v téže
+     * složce. Když nic není, je seznam prázdný a testy se přeskočí.
      */
     val playgroundCerts: List<Pair<String, EetCredentials>> by lazy {
-        val dir = System.getenv("EET_TEST_CERTS_DIR")?.let(::File) ?: return@lazy emptyList()
+        val dir = System.getenv("EET_TEST_CERTS_DIR")?.let(::File) ?: File(repoRoot, "certs")
+        if (!dir.isDirectory) return@lazy emptyList()
         val password = System.getenv("EET_TEST_CERTS_PASSWORD")
             ?: File(dir, "password_pokladni_cert_playground.txt").takeIf { it.exists() }?.readText()?.trim()
             ?: return@lazy emptyList()

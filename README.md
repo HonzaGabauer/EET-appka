@@ -22,8 +22,9 @@ zprávy proti `docs/spec/EETXMLSchema.xsd` a používají smyšlený certifikát
 keytoolem.
 
 Volitelně se podpis ověří i veřejnými testovacími certifikáty playgroundu
-(`CA_EET-Playground-*.p12` z balíčku *CAEET_Playground_2026* na eet.gov.cz). Do repa se
-nekopírují; testům stačí složka v proměnné prostředí:
+(`CA_EET-Playground-*.p12` z balíčku *CAEET_Playground_2026* na eet.gov.cz). Stačí je dát do
+složky `certs/` v kořeni repa. Ta je v `.gitignore`, takže se necommitne. Jinou složku lze nastavit
+proměnnou prostředí:
 
 ```powershell
 $env:EET_TEST_CERTS_DIR = "C:\cesta\k\certs"; .\gradlew.bat :eet-core:test

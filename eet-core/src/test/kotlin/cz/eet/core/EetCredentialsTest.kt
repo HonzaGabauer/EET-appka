@@ -47,7 +47,7 @@ class EetCredentialsTest {
     @Test
     fun `testovaci certifikaty playgroundu`() {
         val certs = TestSupport.playgroundCerts
-        assumeTrue(certs.isNotEmpty(), "nastavte EET_TEST_CERTS_DIR")
+        assumeTrue(certs.isNotEmpty(), "dejte CA_EET-Playground-*.p12 do certs/ nebo nastavte EET_TEST_CERTS_DIR")
         for ((name, c) in certs) {
             assertEquals(EetEnvironment.PLAYGROUND, c.environment, name)
             assertTrue(name.contains(c.eic!!), "$name vs ${c.eic}")
