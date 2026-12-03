@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    `java-test-fixtures`
 }
 
 // Sdílený JVM modul: Android (minSdk 26) i desktop. Bytecode Java 17 = co umí AGP 8+.

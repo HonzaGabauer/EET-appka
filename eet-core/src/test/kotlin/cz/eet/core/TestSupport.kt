@@ -4,7 +4,6 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.nio.file.Files
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.Base64
@@ -22,35 +21,11 @@ object TestSupport {
     val xsd: File = File(repoRoot, "docs/spec/EETXMLSchema.xsd")
     val specDir: File = File(repoRoot, "docs/spec")
 
-    const val TEST_PASSWORD = "testHeslo123"
-    const val TEST_EIC = "CZ1234567890"
+    const val TEST_PASSWORD = TestCerts.PASSWORD
+    const val TEST_EIC = TestCerts.EIC
 
-    /** Smyšlený testovací certifikát (CN=CZ1234567890) vygenerovaný keytoolem z JDK. */
-    val generatedP12: ByteArray by lazy { generateP12(TEST_EIC, 2048) }
-
-    val generatedCredentials: EetCredentials by lazy {
-        EetCredentials.fromPkcs12(generatedP12, TEST_PASSWORD.toCharArray())
-    }
-
-    fun generateP12(cn: String, keySize: Int): ByteArray {
-        val dir = Files.createTempDirectory("eet-test").toFile()
-        try {
-            val ks = File(dir, "test.p12")
-            val exe = if (System.getProperty("os.name").startsWith("Windows")) "keytool.exe" else "keytool"
-            val keytool = File(File(System.getProperty("java.home"), "bin"), exe)
-            val p = ProcessBuilder(
-                keytool.absolutePath, "-genkeypair", "-alias", "eet", "-keyalg", "RSA", "-keysize", keySize.toString(),
-                "-sigalg", "SHA256withRSA", "-dname", "CN=$cn, C=CZ", "-validity", "365",
-                "-storetype", "PKCS12", "-keystore", ks.absolutePath,
-                "-storepass", TEST_PASSWORD, "-keypass", TEST_PASSWORD,
-            ).redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            check(p.waitFor() == 0) { "keytool selhal: $out" }
-            return ks.readBytes()
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
+    val generatedP12: ByteArray get() = TestCerts.p12
+    val generatedCredentials: EetCredentials get() = TestCerts.credentials
 
     /**
      * Veřejné testovací certifikáty playgroundu (CA_EET-Playground-*.p12) ze složky v proměnné

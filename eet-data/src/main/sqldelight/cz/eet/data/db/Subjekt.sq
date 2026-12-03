@@ -1,0 +1,40 @@
+-- Poplatník (podnikatel), za kterého appka eviduje tržby. V jedné appce jich může být víc.
+CREATE TABLE subjekt (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nazev TEXT NOT NULL,
+    dic TEXT NOT NULL,
+    id_jednotky INTEGER NOT NULL,
+    id_pokl TEXT NOT NULL,
+    -- Odkaz na certifikát v úložišti platformy (Android Keystore / Windows). Sám certifikát v DB není.
+    cert_alias TEXT,
+    cert_platnost_do INTEGER,
+    iban TEXT,
+    -- Vlastní řada pořadových čísel subjektu.
+    dalsi_porad_cis INTEGER NOT NULL DEFAULT 1,
+    vytvoreno_ms INTEGER NOT NULL
+);
+
+vlozit:
+INSERT INTO subjekt (nazev, dic, id_jednotky, id_pokl, cert_alias, cert_platnost_do, iban, vytvoreno_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+posledniId:
+SELECT last_insert_rowid();
+
+podleId:
+SELECT * FROM subjekt WHERE id = ?;
+
+vsechny:
+SELECT * FROM subjekt ORDER BY nazev, id;
+
+upravit:
+UPDATE subjekt
+SET nazev = ?, dic = ?, id_jednotky = ?, id_pokl = ?, iban = ?
+WHERE id = ?;
+
+nastavitCertifikat:
+UPDATE subjekt SET cert_alias = ?, cert_platnost_do = ? WHERE id = ?;
+
+-- Volat jen uvnitř transakce spolu s vložením tržby.
+posunoutPoradCis:
+UPDATE subjekt SET dalsi_porad_cis = dalsi_porad_cis + 1 WHERE id = ?;

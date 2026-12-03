@@ -10,12 +10,20 @@ import cz.eet.core.EetResponseParser
 import cz.eet.core.EetValidationException
 import cz.eet.core.EetVysledek
 import cz.eet.core.Trzba
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import cz.eet.data.CertifikatProvider
+import cz.eet.data.EetFronta
+import cz.eet.data.EetSpojeni
+import cz.eet.data.KtorEetTransport
+import cz.eet.data.Pokladna
+import cz.eet.data.ZpusobPlatby
+import cz.eet.data.db.EetDatabase
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.java.Java
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.math.BigDecimal
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -36,6 +44,7 @@ Volby:
   --pokladna <id>          označení pokladny (výchozí TEST)
   --castka <Kč>            celková částka, např. 250 nebo 99.90 (výchozí 1.00)
   --evidovat               poslat ostrou tržbu místo ověření – povoleno JEN na playgroundu (POK končí -ff)
+  --fronta                 jako --evidovat, ale přes databázi (v paměti) a frontu odesílání jako v appce
   --xml                    vypsat odeslanou a přijatou zprávu
   --napoveda               tato nápověda
 
@@ -51,6 +60,7 @@ private class Volby(
     val pokladna: String,
     val castka: BigDecimal,
     val evidovat: Boolean,
+    val fronta: Boolean,
     val xml: Boolean,
 )
 
@@ -67,7 +77,7 @@ private fun nactiVolby(args: Array<String>): Volby {
         val a = args[i]
         when (a) {
             "--napoveda", "--help", "-h" -> { println(NAPOVEDA.trimIndent()); exitProcess(0) }
-            "--evidovat", "--xml" -> prepinace += a
+            "--evidovat", "--fronta", "--xml" -> prepinace += a
             "--cert", "--heslo", "--heslo-soubor", "--dic", "--jednotka", "--pokladna", "--castka" -> {
                 m[a] = args.getOrNull(i + 1) ?: chyba("u $a chybí hodnota")
                 i++
@@ -85,7 +95,8 @@ private fun nactiVolby(args: Array<String>): Volby {
         pokladna = m["--pokladna"] ?: "TEST",
         castka = m["--castka"]?.replace(',', '.')?.let { it.toBigDecimalOrNull() ?: chyba("neplatná částka $it") }
             ?: BigDecimal("1.00"),
-        evidovat = "--evidovat" in prepinace,
+        evidovat = "--evidovat" in prepinace || "--fronta" in prepinace,
+        fronta = "--fronta" in prepinace,
         xml = "--xml" in prepinace,
     )
 }
@@ -145,31 +156,34 @@ fun main(args: Array<String>) {
     println("Zpráva:      uuid ${zprava.uuidZpravy}, ${zprava.bytes.size} B")
     if (v.xml) println("\n--- odesláno ---\n${zprava.xml}\n")
 
-    val client = HttpClient.newBuilder()
-        .version(HttpClient.Version.HTTP_1_1)
-        .connectTimeout(Duration.ofSeconds(5))
-        .build()
-    val request = HttpRequest.newBuilder(java.net.URI(prostredi.endpoint))
-        .timeout(Duration.ofSeconds(10))
-        .header("Content-Type", EetEnvironment.CONTENT_TYPE)
-        .header("SOAPAction", EetEnvironment.SOAP_ACTION)
-        .POST(HttpRequest.BodyPublishers.ofByteArray(zprava.bytes))
-        .build()
+    val client = HttpClient(Java) {
+        install(HttpTimeout) {
+            connectTimeoutMillis = 5_000
+            requestTimeoutMillis = 10_000
+        }
+    }
+    val transport = KtorEetTransport(client)
+    if (v.fronta) {
+        pustitFrontu(v, creds, transport)
+        return
+    }
 
     val start = System.nanoTime()
-    val response = try {
-        client.send(request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
-    } catch (e: Exception) {
-        println("\nSpojení selhalo: ${e.javaClass.simpleName}: ${e.message}")
-        println("Výsledek:    OPAKOVAT (síťová chyba – tržba by zůstala ve frontě)")
-        exitProcess(1)
-    }
+    val spojeni = runBlocking { transport.odeslat(prostredi, zprava) }
     val ms = (System.nanoTime() - start) / 1_000_000
-    println("\nHTTP:        ${response.statusCode()} za $ms ms")
-    response.headers().firstValue("X-Global-Transaction-Id").ifPresent { println("Transakce:   $it") }
-    if (v.xml) println("\n--- přijato ---\n${response.body()}\n")
+    val response = when (spojeni) {
+        is EetSpojeni.Selhalo -> {
+            println("\nSpojení selhalo: ${spojeni.popis}")
+            println("Výsledek:    OPAKOVAT (síťová chyba – tržba by zůstala ve frontě)")
+            exitProcess(1)
+        }
+        is EetSpojeni.Odpoved -> spojeni
+    }
+    println("\nHTTP:        ${response.httpStatus} za $ms ms")
+    response.transakceId?.let { println("Transakce:   $it") }
+    if (v.xml) println("\n--- přijato ---\n${response.telo}\n")
 
-    val odpoved = EetResponseParser.parse(response.body())
+    val odpoved = EetResponseParser.parse(response.telo)
     when (odpoved) {
         is EetOdpoved.Potvrzeni -> {
             println("POK:         ${odpoved.pok}${if (odpoved.test) "  (testovací, neplatné potvrzení)" else ""}")
@@ -187,4 +201,23 @@ fun main(args: Array<String>) {
     println("Výsledek:    ${odpoved.vysledek}")
 
     exitProcess(if (odpoved.vysledek == EetVysledek.POTVRZENO || odpoved.vysledek == EetVysledek.OVERENO) 0 else 1)
+}
+
+/** Celá cesta jako v appce: subjekt a tržba v DB (v paměti), odeslání frontou, výpis stavu. */
+private fun pustitFrontu(v: Volby, creds: EetCredentials, transport: KtorEetTransport) {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    EetDatabase.Schema.create(driver)
+    val db = EetDatabase(driver)
+    val pokladna = Pokladna(db)
+    val subjektId = pokladna.pridatSubjekt("Test", v.dic ?: creds.eic!!, v.jednotka, v.pokladna)
+    val trzba = pokladna.evidovat(subjektId, EetFormat.halere(v.castka), ZpusobPlatby.HOTOVE)
+    println("\nFronta:      tržba #${trzba.id}, pořadové číslo ${trzba.porad_cis}, stav ${trzba.stav}")
+
+    val po = runBlocking { EetFronta(db, transport, CertifikatProvider { creds }).odeslat(trzba.id) }!!
+    println("Po odeslání: stav ${po.stav}, pokusů ${po.pocet_pokusu}")
+    po.pok?.let { println("POK:         $it${if (po.pok_test == 1L) "  (testovací, neplatné potvrzení)" else ""}") }
+    po.posledni_chyba?.let { println("Chyba:       $it") }
+    po.varovani?.let { println("Varování:    ${it.replace("\n", "; ")}") }
+    println("Ve frontě:   ${pokladna.stavFronty().cekajicich}")
+    exitProcess(if (po.stav == "ODESLANO") 0 else 1)
 }

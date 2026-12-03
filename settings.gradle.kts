@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 rootProject.name = "eet-android"
 
 include(":eet-core")
+include(":eet-data")
 include(":eet-cli")

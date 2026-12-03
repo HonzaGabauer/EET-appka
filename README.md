@@ -8,8 +8,8 @@ jsou v [CLAUDE.md](CLAUDE.md), specifikace Finanční správy v [docs/spec](docs
 | Modul | Co obsahuje |
 | --- | --- |
 | `eet-core` | Sdílený JVM kód (Android i desktop): sestavení datové zprávy, exc-c14n kanonická podoba `soap:Body`, podpis XML-DSig ve WS-Security (RSA-SHA256, SHA-256, BinarySecurityToken), načtení `.p12`, parser odpovědi. Bez závislostí, jen `java.security`, `java.time`, `javax.xml.parsers`. |
-
-| `eet-cli` | Konzolový spouštěč pro ruční test spojení: podepíše a pošle zprávu, vypíše odpověď. Jen JVM, HTTP přes `java.net.http`. |
+| `eet-data` | Sdílená databáze (SQLDelight, SQL kompatibilní se SQLite 3.18 z Androidu 8) a fronta odesílání: subjekty, tržby, pořadová čísla, storno, denní součty, opakování při -1 a výpadku sítě, lhůty 24/48 h. Odesílání přes Ktor (engine dodá platforma). |
+| `eet-cli` | Konzolový spouštěč pro ruční test spojení: podepíše a pošle zprávu, vypíše odpověď. Jen JVM, Ktor s enginem z JDK. |
 
 ## Test spojení s EET (konzole)
 
@@ -21,8 +21,9 @@ Prostředí (playground / produkce) se určí podle vydavatele certifikátu. Ús
 .\gradlew.bat :eet-cli:run -q
 ```
 
-Další volby (vlastní certifikát, DIČ, částka, `--xml` pro výpis zpráv, `--evidovat` pro testovací
-tržbu s POK, povolené jen na playgroundu) vypíše:
+Další volby vypíše `--napoveda`: vlastní certifikát, DIČ, částka, `--xml` pro výpis zpráv,
+`--evidovat` pro testovací tržbu s POK (jen na playgroundu) a `--fronta`, která tržbu pošle celou
+cestou jako appka, tedy přes databázi a frontu odesílání:
 
 ```powershell
 .\gradlew.bat :eet-cli:run -q --args="--napoveda"
@@ -33,12 +34,13 @@ tržbu s POK, povolené jen na playgroundu) vypíše:
 Potřeba je JDK 17+. Gradle si stáhne wrapper.
 
 ```powershell
-.\gradlew.bat :eet-core:test
+.\gradlew.bat test
 ```
 
-Testy ověřují podpis nezávislou implementací XML-DSig z JDK (`javax.xml.crypto.dsig`), validují
+Testy `eet-core` ověřují podpis nezávislou implementací XML-DSig z JDK (`javax.xml.crypto.dsig`), validují
 zprávy proti `docs/spec/EETXMLSchema.xsd` a používají smyšlený certifikát, který si vygenerují
-keytoolem.
+keytoolem. Testy `eet-data` běží nad SQLite v paměti s falešnou bránou EET (opakování, zámek
+proti dvojímu odeslání, storno, součty, lhůty) a Ktor `MockEngine`.
 
 Volitelně se podpis ověří i veřejnými testovacími certifikáty playgroundu
 (`CA_EET-Playground-*.p12` z balíčku *CAEET_Playground_2026* na eet.gov.cz). Stačí je dát do
@@ -66,4 +68,17 @@ val zprava = EetMessageBuilder.build(trzba, creds, prvniZaslani = true, overeni 
 // hlavičky Content-Type: EetEnvironment.CONTENT_TYPE, SOAPAction: EetEnvironment.SOAP_ACTION
 val odpoved = EetResponseParser.parse(responseText)
 when (odpoved.vysledek) { /* POTVRZENO, OVERENO, OPAKOVAT, ODMITNUTO */ }
+```
+
+## Použití `eet-data`
+
+```kotlin
+val db = EetDatabase(driver)                  // AndroidSqliteDriver / JdbcSqliteDriver
+val pokladna = Pokladna(db)
+val fronta = EetFronta(db, KtorEetTransport(httpClient), certifikatProvider)
+
+val t = pokladna.evidovat(subjektId, 25_000, ZpusobPlatby.HOTOVE) // uloží do fronty, přidělí porad_cis
+fronta.odeslat(t.id)                          // hned po „Evidovat tržbu“ → ODESLANO / CEKA / CHYBA
+fronta.zpracovat()                            // worker na pozadí (WorkManager)
+pokladna.stavFronty()                         // počet čekajících, varování po 24 h, lhůta 48 h
 ```

@@ -6,7 +6,7 @@ plugins {
 }
 
 // Konzolový spouštěč pro ruční test spojení s EET (jen JVM, na Android se nedostane).
-// HTTP přes java.net.http z JDK – bez dalších závislostí.
+// HTTP přes Ktor (engine Java z JDK), stejný transport a fronta jako v appce.
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -20,7 +20,10 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":eet-core"))
+    implementation(project(":eet-data"))
+    implementation(libs.ktor.client.java)
+    implementation(libs.sqldelight.sqlite.driver)
+    implementation(libs.coroutines.core)
 }
 
 application {
@@ -34,4 +37,6 @@ tasks.named<JavaExec>("run") {
     standardInput = System.`in`
     // Výpis v UTF-8 nezávisle na kódové stránce Windows (Gradle ho přepošle do konzole).
     jvmArgs("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
+    // Ktor loguje přes SLF4J; konzole logger nepotřebuje, jen bez hlášky „No SLF4J providers“.
+    jvmArgs("-Dslf4j.internal.verbosity=ERROR")
 }

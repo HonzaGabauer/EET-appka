@@ -1,0 +1,119 @@
+-- Evidovaná tržba. Údaje, které tvoří identitu tržby (eic_popl, id_jednotky, id_pokl, porad_cis,
+-- dat_trzby, castka), se při vzniku zkopírují ze subjektu a už se nemění: opakované odeslání musí
+-- poslat přesně stejné hodnoty, i kdyby se mezitím změnilo nastavení subjektu.
+CREATE TABLE trzba (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subjekt_id INTEGER NOT NULL REFERENCES subjekt(id),
+    eic_popl TEXT NOT NULL,
+    id_jednotky INTEGER NOT NULL,
+    id_pokl TEXT NOT NULL,
+    porad_cis TEXT NOT NULL,
+    -- Naformátované datum s posunem (2027-02-01T10:15:30+01:00), posílá se beze změny.
+    dat_trzby TEXT NOT NULL,
+    dat_trzby_ms INTEGER NOT NULL,
+    -- Místní den (Europe/Prague) ve tvaru 2027-02-01 – pro přehled po dnech.
+    den TEXT NOT NULL,
+    -- Haléře; storno je záporné.
+    castka INTEGER NOT NULL,
+    -- HOTOVE / KARTA / QR – do EET se neposílá.
+    zpusob_platby TEXT NOT NULL,
+    -- CEKA / ODESLANO / CHYBA
+    stav TEXT NOT NULL DEFAULT 'CEKA',
+    pok TEXT,
+    -- 1 = POK z neprodukčního prostředí (končí -ff), není platným potvrzením.
+    pok_test INTEGER NOT NULL DEFAULT 0,
+    pocet_pokusu INTEGER NOT NULL DEFAULT 0,
+    posledni_chyba TEXT,
+    posledni_kod INTEGER,
+    -- Varování z odpovědi, „kód: text“ oddělené novým řádkem.
+    varovani TEXT,
+    pristi_pokus_ms INTEGER NOT NULL,
+    -- U storna id původní tržby.
+    storno_k INTEGER REFERENCES trzba(id),
+    vytvoreno_ms INTEGER NOT NULL,
+    UNIQUE (subjekt_id, porad_cis)
+);
+
+CREATE INDEX trzba_fronta ON trzba(stav, pristi_pokus_ms);
+CREATE INDEX trzba_den ON trzba(den, subjekt_id);
+CREATE INDEX trzba_storno ON trzba(storno_k);
+
+vlozit:
+INSERT INTO trzba (
+    subjekt_id, eic_popl, id_jednotky, id_pokl, porad_cis, dat_trzby, dat_trzby_ms, den,
+    castka, zpusob_platby, pristi_pokus_ms, storno_k, vytvoreno_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+posledniId:
+SELECT last_insert_rowid();
+
+podleId:
+SELECT * FROM trzba WHERE id = ?;
+
+stornoK:
+SELECT * FROM trzba WHERE storno_k = ?;
+
+-- Tržby připravené k odeslání, nejstarší napřed.
+kOdeslani:
+SELECT * FROM trzba
+WHERE stav = 'CEKA' AND pristi_pokus_ms <= :ted
+ORDER BY dat_trzby_ms, id
+LIMIT :limit;
+
+-- Zamkne tržbu pro jeden pokus: posune příští pokus (zámek) a započte pokus. Úspěch = 1 změněný řádek.
+zamknout:
+UPDATE trzba
+SET pristi_pokus_ms = :zamekDo, pocet_pokusu = pocet_pokusu + 1
+WHERE id = :id AND stav = 'CEKA' AND pristi_pokus_ms <= :ted;
+
+oznacitOdeslano:
+UPDATE trzba
+SET stav = 'ODESLANO', pok = :pok, pok_test = :pokTest, varovani = :varovani,
+    posledni_chyba = NULL, posledni_kod = NULL
+WHERE id = :id;
+
+oznacitOpakovat:
+UPDATE trzba
+SET pristi_pokus_ms = :pristiPokus, posledni_chyba = :chyba, posledni_kod = :kod
+WHERE id = :id;
+
+oznacitChybu:
+UPDATE trzba
+SET stav = 'CHYBA', posledni_chyba = :chyba, posledni_kod = :kod, varovani = :varovani
+WHERE id = :id;
+
+-- Ruční „Odeslat znovu“ po opravě (certifikát, nastavení).
+znovuOdeslat:
+UPDATE trzba
+SET stav = 'CEKA', pristi_pokus_ms = :ted
+WHERE id = :id AND stav = 'CHYBA';
+
+pocetCekajicich:
+SELECT count(*) FROM trzba WHERE stav = 'CEKA';
+
+-- Nejstarší čekající tržba – pro varování po 24 h a lhůtu 48 h.
+nejstarsiCekajici:
+SELECT min(dat_trzby_ms) AS nejstarsi FROM trzba WHERE stav = 'CEKA';
+
+dne:
+SELECT * FROM trzba
+WHERE den = :den AND (:subjektId IS NULL OR subjekt_id = :subjektId)
+ORDER BY dat_trzby_ms DESC, id DESC;
+
+souctyPoDnech:
+SELECT
+    den,
+    sum(CASE WHEN zpusob_platby = 'HOTOVE' THEN castka ELSE 0 END) AS hotove,
+    sum(CASE WHEN zpusob_platby = 'KARTA' THEN castka ELSE 0 END) AS karta,
+    sum(CASE WHEN zpusob_platby = 'QR' THEN castka ELSE 0 END) AS qr,
+    sum(castka) AS celkem,
+    count(*) AS pocet
+FROM trzba
+WHERE den >= :odDne AND den <= :doDne AND (:subjektId IS NULL OR subjekt_id = :subjektId)
+GROUP BY den
+ORDER BY den DESC;
+
+zaObdobi:
+SELECT * FROM trzba
+WHERE subjekt_id = :subjektId AND den >= :odDne AND den <= :doDne
+ORDER BY dat_trzby_ms, id;
