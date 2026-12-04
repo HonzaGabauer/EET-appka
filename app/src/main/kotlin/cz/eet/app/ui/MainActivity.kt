@@ -20,12 +20,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +96,14 @@ private fun Aplikace(vm: AppViewModel) {
             vm.hlaskaZobrazena()
         }
     }
+    val zvm: ZalohaViewModel = viewModel()
+    val hlaskaZalohy by zvm.hlaska.collectAsStateWithLifecycle()
+    LaunchedEffect(hlaskaZalohy) {
+        hlaskaZalohy?.let {
+            snackbar.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long)
+            zvm.hlaskaZobrazena()
+        }
+    }
 
     editor?.let { id ->
         BackHandler { editor = null }
@@ -128,7 +138,7 @@ private fun Aplikace(vm: AppViewModel) {
         when (zalozka) {
             Zalozka.POKLADNA -> PokladnaScreen(vm, m, otevritSubjekt = { editor = it ?: 0L })
             Zalozka.TRZBY -> TrzbyScreen(vm, m)
-            Zalozka.NASTAVENI -> NastaveniScreen(vm, m, otevritSubjekt = { editor = it ?: 0L })
+            Zalozka.NASTAVENI -> NastaveniScreen(vm, zvm, m, otevritSubjekt = { editor = it ?: 0L })
         }
     }
 }

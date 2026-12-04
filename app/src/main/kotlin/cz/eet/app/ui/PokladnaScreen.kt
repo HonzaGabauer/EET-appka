@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.eet.data.Spayd
 import cz.eet.data.StavFronty
 import cz.eet.data.ZpusobPlatby
 
@@ -143,11 +145,29 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
     }
 
     if (potvrditQr) {
-        // Zobrazení QR kódu (SPAYD) přijde v kroku 5; zatím jen potvrzení platby.
+        val castka = vstup.halere ?: 0
+        // Zpráva pro příjemce = pořadové číslo, které tržba dostane (řada subjektu).
+        val poradCis = s.dalsi_porad_cis.toString()
+        val spayd = remember(s.iban, castka, poradCis) {
+            s.iban?.let { runCatching { Spayd.platba(it, castka, poradCis, poradCis) }.getOrNull() }
+        }
         AlertDialog(
             onDismissRequest = { potvrditQr = false },
-            title = { Text("QR platba") },
-            text = { Text("Zaplatil zákazník ${vstup.halere?.let(Format::kc)} převodem? Tržba se eviduje až po potvrzení.") },
+            title = { Text("QR platba ${Format.kc(castka)}") },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (spayd != null) {
+                        QrKod(spayd, Modifier.padding(horizontal = 8.dp))
+                        Text("Zpráva pro příjemce: $poradCis", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(
+                            "Subjekt nemá vyplněný platný IBAN, QR kód nejde vytvořit. Doplňte ho v Nastavení → subjekt.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Text("Tržba se zaeviduje až po potvrzení, že platba proběhla.")
+                }
+            },
             confirmButton = { TextButton(onClick = { potvrditQr = false; evidovat() }) { Text("Zaplaceno") } },
             dismissButton = { TextButton(onClick = { potvrditQr = false }) { Text("Zrušit") } },
         )

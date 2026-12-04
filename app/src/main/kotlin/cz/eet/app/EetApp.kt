@@ -34,18 +34,17 @@ val Context.graph: AppGraph get() = (applicationContext as EetApp).graph
 class AppGraph(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val db: EetDatabase = EetDatabase(
-        AndroidSqliteDriver(
-            schema = EetDatabase.Schema,
-            context = context,
-            name = "eet.db",
-            callback = object : AndroidSqliteDriver.Callback(EetDatabase.Schema) {
-                override fun onConfigure(db: SupportSQLiteDatabase) {
-                    db.setForeignKeyConstraintsEnabled(true)
-                }
-            },
-        ),
+    private val driver = AndroidSqliteDriver(
+        schema = EetDatabase.Schema,
+        context = context,
+        name = "eet.db",
+        callback = object : AndroidSqliteDriver.Callback(EetDatabase.Schema) {
+            override fun onConfigure(db: SupportSQLiteDatabase) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+        },
     )
+    val db: EetDatabase = EetDatabase(driver)
 
     val pokladna = Pokladna(db)
     val certifikaty = CertStore(context)
@@ -62,4 +61,15 @@ class AppGraph(context: Context) {
 
     val fronta = EetFronta(db, KtorEetTransport(http), certifikaty)
     val planovac = Planovac(context, pokladna)
+
+    /** Drive API má delší přenosy než EET. */
+    private val httpDrive = HttpClient(OkHttp) {
+        install(HttpTimeout) {
+            connectTimeoutMillis = 15_000
+            requestTimeoutMillis = 120_000
+            socketTimeoutMillis = 60_000
+        }
+        expectSuccess = false
+    }
+    val zaloha = ZalohaSluzba(context, db, driver, certifikaty, nastaveni, httpDrive)
 }

@@ -35,14 +35,14 @@ public class Pokladna(
     public fun pridatSubjekt(nazev: String, dic: String, idJednotky: Int, idPokl: String, iban: String? = null): Long {
         zkontrolovatSubjekt(dic, idJednotky, idPokl)
         return db.transactionWithResult {
-            db.subjektQueries.vlozit(nazev, dic, idJednotky.toLong(), idPokl, null, null, iban, clock.millis())
+            db.subjektQueries.vlozit(nazev, dic, idJednotky.toLong(), idPokl, null, null, iban?.let(Spayd::normalizovatIban), clock.millis())
             db.subjektQueries.posledniId().executeAsOne()
         }
     }
 
     public fun upravitSubjekt(id: Long, nazev: String, dic: String, idJednotky: Int, idPokl: String, iban: String?) {
         zkontrolovatSubjekt(dic, idJednotky, idPokl)
-        db.subjektQueries.upravit(nazev, dic, idJednotky.toLong(), idPokl, iban, id)
+        db.subjektQueries.upravit(nazev, dic, idJednotky.toLong(), idPokl, iban?.let(Spayd::normalizovatIban), id)
     }
 
     public fun nastavitCertifikat(subjektId: Long, alias: String?, platnostDo: Instant?) {

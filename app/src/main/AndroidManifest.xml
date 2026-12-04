@@ -4,7 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- allowBackup=false: data zálohujeme sami šifrovaně na Google Drive (krok 5). -->
+    <!-- allowBackup=false: data zálohujeme sami šifrovaně (ZalohaSluzba) – systémová záloha by
+         vynesla DB bez šifrování a certifikáty by po obnově nešly dešifrovat (klíč z Keystore). -->
     <application
         android:name=".EetApp"
         android:allowBackup="false"
@@ -22,5 +23,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Sdílení exportu CSV (soubor v cache/export). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.soubory"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

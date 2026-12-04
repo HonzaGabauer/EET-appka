@@ -39,12 +39,52 @@ Potřeba je Android SDK (platforma 36, build-tools 36.0.0). Cestu k SDK čte Gra
 .\gradlew.bat :app:assembleDebug
 ```
 
-APK je pak v `appuild\outputspk\debugpp-debug.apk`. Na telefon ho nainstaluješ přes USB
+APK je pak v `app\build\outputs\apk\debug\app-debug.apk`. Na telefon ho nainstaluješ přes USB
 (zapnuté ladění USB):
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-toolsdb.exe" install -r appuild\outputspk\debugpp-debug.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+### Export, QR platba a záloha
+
+- **Export CSV** (Nastavení → Export pro účetní): subjekt + období; UTF-8 s BOM, středník,
+  desetinná čárka – otevře ho český Excel. Sdílí se přes systémové menu (e-mail, Drive…).
+- **QR platba**: u subjektu vyplňte IBAN (kontroluje se kontrolní číslice). Při volbě QR se
+  ukáže kód SPAYD (QR Platba); zpráva i variabilní symbol = pořadové číslo tržby. Tržba se
+  eviduje až po „Zaplaceno“.
+- **Záloha** (Nastavení → Záloha): databáze + certifikáty (.p12 i jejich hesla) zašifrované
+  heslem zálohy (PBKDF2-HMAC-SHA256 210 000×, AES-256-GCM). Heslo zálohy je v telefonu
+  uložené zašifrované klíčem z Android Keystore, aby šla denní záloha bez uživatele.
+  - do souboru (systémový výběr – Stažené, USB, Drive…) a obnova ze souboru,
+  - na Google Drive do skryté složky appky (`appDataFolder`, scope `drive.appdata`), ručně
+    i denně (WorkManager, jen se sítí).
+
+  Obnova nahradí všechna data v telefonu, řadu pořadových čísel stejné pokladny ale nevrátí
+  zpět (čísla už mohla odejít do EET).
+
+#### Google Drive – registrace OAuth klienta (jednou, udělá vlastník projektu)
+
+Bez ní skončí přihlášení chybou „10: Caller not whitelisted to call Authorization APIs“.
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → nový projekt (např. „EET pokladna“).
+2. *APIs & Services → Library* → zapnout **Google Drive API**.
+3. *Google Auth Platform → Branding / Audience*: typ **External**, název appky, kontaktní
+   e-mail; *Data access*: scope `https://www.googleapis.com/auth/drive.appdata`. V režimu
+   *Testing* přidejte testery do *Test users*; pro veřejné vydání *Publish app*
+   (`drive.appdata` nepatří mezi citlivé scopy).
+4. *Clients → Create client → Android*:
+   - Package name: `cz.eet.app` (applicationId ještě není definitivní – po změně klienta upravit),
+   - SHA-1 podpisového certifikátu. Pro debug build:
+
+     ```powershell
+     keytool -list -v -alias androiddebugkey -keystore "$env:USERPROFILE\.android\debug.keystore" -storepass android
+     ```
+
+     Pro Google Play přidejte druhého Android klienta se SHA-1 z *Play Console → App integrity
+     → App signing key certificate*.
+5. Do kódu se nic nevkládá – Google Play services klienta najdou podle balíčku a SHA-1.
+   Na telefonu musí být přihlášený účet Google.
 
 ## Build a testy
 

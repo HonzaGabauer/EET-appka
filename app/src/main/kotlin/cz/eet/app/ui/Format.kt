@@ -26,6 +26,10 @@ object Format {
 
     fun datum(den: LocalDate): String = DATUM.format(den)
 
+    /** Český tvar podle počtu: pocet(1, "subjekt", "subjekty", "subjektů") = „1 subjekt“. */
+    fun pocet(n: Int, jeden: String, dvaAzCtyri: String, vic: String): String =
+        "$n " + when (n) { 1 -> jeden; in 2..4 -> dvaAzCtyri; else -> vic }
+
     fun den(den: LocalDate, dnes: LocalDate): String = when (den) {
         dnes -> "Dnes"
         dnes.minusDays(1) -> "Včera"

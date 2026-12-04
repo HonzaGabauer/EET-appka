@@ -55,4 +55,9 @@ class FormatTest {
         assertEquals("EET je dočasně nedostupná.", kratkyDuvod("EET dočasně nedostupná (kód -1): text"))
         assertNull(kratkyDuvod(null))
     }
+
+    @Test
+    fun `cesky tvar poctu`() {
+        assertEquals(listOf("1 tržba", "3 tržby", "5 tržeb", "0 tržeb"), listOf(1, 3, 5, 0).map { Format.pocet(it, "tržba", "tržby", "tržeb") })
+    }
 }

@@ -30,4 +30,30 @@ class Nastaveni(context: Context) {
         prefs.edit { putLong("subjekt", id ?: -1L) }
         _subjekt.value = id
     }
+
+    private val _denniZaloha = MutableStateFlow(prefs.getBoolean("denniZaloha", false))
+    /** Denní automatická záloha na Google Drive. */
+    val denniZaloha: StateFlow<Boolean> = _denniZaloha.asStateFlow()
+
+    fun nastavitDenniZalohu(zapnuto: Boolean) {
+        prefs.edit { putBoolean("denniZaloha", zapnuto) }
+        _denniZaloha.value = zapnuto
+    }
+
+    data class StavZalohy(val posledniMs: Long?, val chyba: String?)
+
+    private val _stavZalohy = MutableStateFlow(
+        StavZalohy(prefs.getLong("zalohaMs", -1L).takeIf { it > 0 }, prefs.getString("zalohaChyba", null)),
+    )
+    val stavZalohy: StateFlow<StavZalohy> = _stavZalohy.asStateFlow()
+
+    /** Úspěch ([cas]) smaže poslední chybu; neúspěch ([cas] null) si chybu zapamatuje. */
+    fun zalohovano(cas: java.time.Instant?, chyba: String?) {
+        val novy = StavZalohy(cas?.toEpochMilli() ?: _stavZalohy.value.posledniMs, if (cas != null) null else chyba)
+        prefs.edit {
+            novy.posledniMs?.let { putLong("zalohaMs", it) }
+            putString("zalohaChyba", novy.chyba)
+        }
+        _stavZalohy.value = novy
+    }
 }

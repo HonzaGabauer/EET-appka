@@ -32,7 +32,7 @@ import cz.eet.app.BuildConfigInfo
 import cz.eet.app.Vzhled
 
 @Composable
-fun NastaveniScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?) -> Unit) {
+fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, otevritSubjekt: (Long?) -> Unit) {
     val vzhled by vm.vzhled.collectAsStateWithLifecycle()
     val subjekty by vm.subjekty.collectAsStateWithLifecycle()
     val fronta by vm.stavFronty.collectAsStateWithLifecycle()
@@ -72,6 +72,12 @@ fun NastaveniScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?
         if (fronta.cekajicich > 0) OutlinedButton(onClick = vm::odeslatFrontuTed) { Text("Odeslat teď") }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
+        ExportSekce(zvm, subjekty)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+        ZalohaSekce(zvm)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
         Nadpis("Vzhled")
         Vzhled.entries.forEach { v ->
             Row(
@@ -89,13 +95,8 @@ fun NastaveniScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?
         Nadpis("O aplikaci")
         Text(
             "EET pokladna ${BuildConfigInfo.verze}\nZdarma, bez reklam, open source (GPL-3.0). " +
-                "Data zůstávají v telefonu; ven jdou jen na Finanční správu.",
+                "Data zůstávají v telefonu; ven jdou jen na Finanční správu a do šifrované zálohy na Google Drive, pokud ji zapnete.",
             style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            "Export a záloha na Google Drive připravujeme.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 8.dp),
         )
     }
 }

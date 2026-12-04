@@ -1,5 +1,6 @@
 package cz.eet.data
 
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import cz.eet.data.db.EetDatabase
 import java.time.Clock
@@ -9,10 +10,12 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Properties
 
-fun novaDb(): EetDatabase {
+fun novaDb(): EetDatabase = novaDbSDriverem().first
+
+fun novaDbSDriverem(): Pair<EetDatabase, SqlDriver> {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
     EetDatabase.Schema.create(driver)
-    return EetDatabase(driver)
+    return EetDatabase(driver) to driver
 }
 
 /** Hodiny, které se posouvají jen ručně. */
