@@ -1,5 +1,21 @@
 # Google Play – podklady a postup
 
+## Zbývající úkoly před vydáním
+
+- [ ] **GitHub:** založit veřejný repozitář a nahrát kód (GPL-3.0 vyžaduje dostupný zdrojový
+      kód). Před prvním pushem zkontrolovat identitu v commitech (`git log --format="%an <%ae>"`);
+      kdo nechce zveřejnit e-mail, nastaví GitHub *noreply* adresu a commity přepíše. Odkaz na
+      repozitář doplnit do zásad ochrany soukromí a do popisu v obchodě. Zásady jde zveřejnit
+      přes GitHub Pages (veřejná URL pro Play Console).
+- [ ] Účet vývojáře v Play Console (poplatek, ověření totožnosti).
+- [ ] Upload key + `keystore.properties` (postup níže).
+- [ ] Doplnit hranaté závorky v `zasady-ochrany-soukromi.md` (kontakt, datum, odkaz na repozitář)
+      a zveřejnit.
+- [ ] OAuth klient pro Google Drive (README v kořeni repa) – pro debug i pro podpisový klíč Play;
+      pak ověřit zálohu na Drive naostro.
+- [ ] Otestovat skutečný certifikát z DIS+ (zatím jen playground).
+- [ ] Uzavřený test (12 testerů, 14 dní) spustit nejpozději **5. 1. 2027**.
+
 Soubory v této složce:
 
 | Soubor | K čemu |
