@@ -22,8 +22,9 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        // Pozor: applicationId nejde po prvním nahrání na Google Play změnit – rozhodnout před krokem 6.
-        applicationId = "cz.eet.app"
+        // Identifikátor na Google Play – po prvním nahrání už nejde změnit. Balík kódu (namespace)
+        // zůstává cz.eet.app, uživatel ho nevidí.
+        applicationId = "cz.gabauer.eetpokladna"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

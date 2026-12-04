@@ -81,7 +81,7 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
    poplatek, ověření totožnosti). U osobních účtů založených po listopadu 2023 musí před
    vydáním do produkce běžet **uzavřený test s alespoň 12 testery 14 dní v kuse**. Kvůli lhůtě
    EET (1. 2. 2027) ho spustit nejpozději **5. 1. 2027**.
-2. **Rozhodnout `applicationId`** v `app/build.gradle.kts` (teď `cz.eet.app`). Po prvním nahrání
+2. **`applicationId`** je `cz.gabauer.eetpokladna` (v `app/build.gradle.kts`). Po prvním nahrání
    už nejde změnit a váže se na něj OAuth klient pro Google Drive.
 3. **Upload key** (jednou; soubor ani hesla nikdy do repa – `certs/` je v `.gitignore`):
 

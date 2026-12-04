@@ -79,7 +79,7 @@ Bez ní skončí přihlášení chybou „10: Caller not whitelisted to call Aut
    *Testing* přidejte testery do *Test users*; pro veřejné vydání *Publish app*
    (`drive.appdata` nepatří mezi citlivé scopy).
 4. *Clients → Create client → Android*:
-   - Package name: `cz.eet.app` (applicationId ještě není definitivní – po změně klienta upravit),
+   - Package name: `cz.gabauer.eetpokladna`,
    - SHA-1 podpisového certifikátu. Pro debug build:
 
      ```powershell
