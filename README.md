@@ -65,8 +65,11 @@ zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/pl
   - na Google Drive do skryté složky appky (`appDataFolder`, scope `drive.appdata`), ručně
     i denně (WorkManager, jen se sítí).
 
-  Obnova nahradí všechna data v telefonu, řadu pořadových čísel stejné pokladny ale nevrátí
-  zpět (čísla už mohla odejít do EET).
+  Obnova nahradí všechna data v telefonu. Pořadová čísla se ale nesmí opakovat:
+  - když telefon tutéž pokladnu se stejnou řadou zná, řada pokračuje vyšším z obou čísel,
+  - jinak (nový telefon, přeinstalace) začne nová řada `Z<rrMMddHHmmss>-1`, protože starší
+    záloha neví, která čísla mezitím odešla z jiného zařízení. Uživatel to uvidí v hlášce po obnově.
+    Variabilní symbol QR platby se pak neuvádí (musí být jen číslice), číslo je ve zprávě pro příjemce.
 
 #### Google Drive – registrace OAuth klienta (jednou, udělá vlastník projektu)
 

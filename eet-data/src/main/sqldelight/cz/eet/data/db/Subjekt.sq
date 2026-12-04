@@ -11,7 +11,10 @@ CREATE TABLE subjekt (
     iban TEXT,
     -- Vlastní řada pořadových čísel subjektu.
     dalsi_porad_cis INTEGER NOT NULL DEFAULT 1,
-    vytvoreno_ms INTEGER NOT NULL
+    vytvoreno_ms INTEGER NOT NULL,
+    -- Předpona řady (null = holá čísla). Po obnově zálohy na jiném zařízení se zakládá nová řada,
+    -- aby se neopakovala čísla, která už odešla do EET (viz ZalohaDb.obnovit).
+    rada_porad_cis TEXT
 );
 
 vlozit:
@@ -39,7 +42,6 @@ UPDATE subjekt SET cert_alias = ?, cert_platnost_do = ? WHERE id = ?;
 posunoutPoradCis:
 UPDATE subjekt SET dalsi_porad_cis = dalsi_porad_cis + 1 WHERE id = ?;
 
--- Po obnově zálohy: řada pořadových čísel nesmí jít zpět (čísla už mohla odejít do EET).
-poradCisAspon:
-UPDATE subjekt SET dalsi_porad_cis = max(dalsi_porad_cis, :cislo)
-WHERE dic = :dic AND id_jednotky = :jednotka AND id_pokl = :pokl;
+-- Po obnově zálohy (viz ZalohaDb.obnovit).
+nastavitRadu:
+UPDATE subjekt SET rada_porad_cis = ?, dalsi_porad_cis = ? WHERE id = ?;

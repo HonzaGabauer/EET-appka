@@ -69,9 +69,11 @@ class ZalohaTest {
         val (db2, d2) = novaDbSDriverem()
         val p2 = Pokladna(db2, clock)
         p2.pridatSubjekt("Bude smazán", "CZ00000019", 1, "A")
-        ZalohaDb(db2, d2).obnovit(ZalohaFormat.rozsifrovat(data, heslo))
+        val noveRady = ZalohaDb(db2, d2, clock).obnovit(ZalohaFormat.rozsifrovat(data, heslo))
 
-        assertEquals(p1.subjekty(), p2.subjekty())
+        // Jiné zařízení (pokladnu nezná) → nová řada; jinak je obsah stejný.
+        assertEquals(listOf("Holičství"), noveRady)
+        assertEquals(p1.subjekty().map { it.copy(rada_porad_cis = "Z270201101530-", dalsi_porad_cis = 1) }, p2.subjekty())
         assertEquals(p1.zaObdobi(s, java.time.LocalDate.of(2027, 2, 1), java.time.LocalDate.of(2027, 2, 1)),
             p2.zaObdobi(s, java.time.LocalDate.of(2027, 2, 1), java.time.LocalDate.of(2027, 2, 1)))
         // Čísla zůstala čísly (typeof), řada pořadových čísel a AUTOINCREMENT pokračují.
@@ -80,8 +82,61 @@ class ZalohaTest {
         }, 0).value
         assertEquals("integerintegerinteger", typ)
         val dalsi = p2.evidovat(s, 100, ZpusobPlatby.KARTA)
-        assertEquals("3", dalsi.porad_cis)
+        assertEquals("Z270201101530-1", dalsi.porad_cis)
         assertEquals(3L, dalsi.id)
+        assertEquals("Z270201101530-2", p2.evidovat(s, 100, ZpusobPlatby.KARTA).porad_cis)
+    }
+
+    @Test
+    fun `nova rada po obnove na jinem zarizeni - cisla z puvodniho telefonu se neopakuji`() {
+        val clock = TestClock(Instant.parse("2027-02-01T09:00:00Z"))
+        val (dbA, dA) = novaDbSDriverem()
+        val a = Pokladna(dbA, clock)
+        val s = a.pridatSubjekt("Holičství", "CZ1234567890", 24, "POKL1")
+        a.evidovat(s, 100, ZpusobPlatby.HOTOVE)
+        val zaloha = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(dbA, dA).export(), emptyList())
+        // Telefon A mezitím pošle další tržby (2, 3) a pak se ztratí.
+        val odeslaneZA = (1..2).map { a.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis }
+
+        clock.posun(java.time.Duration.ofHours(2))
+        val (dbB, dB) = novaDbSDriverem()
+        val b = Pokladna(dbB, clock)
+        assertEquals(listOf("Holičství"), ZalohaDb(dbB, dB, clock).obnovit(zaloha))
+        val noveB = (1..3).map { b.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis }
+        assertEquals(listOf("Z270201120000-1", "Z270201120000-2", "Z270201120000-3"), noveB)
+        assertTrue(noveB.none { it in odeslaneZA })
+
+        // Záloha z B obnovená zpět na B: stejná řada → pokračuje se, nic se nemění.
+        val zB = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(dbB, dB).export(), emptyList())
+        b.evidovat(s, 100, ZpusobPlatby.HOTOVE)
+        assertEquals(emptyList(), ZalohaDb(dbB, dB, clock).obnovit(zB))
+        assertEquals("Z270201120000-5", b.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis)
+
+        // Záloha z B obnovená na A (A má jinou řadu té pokladny) → zase nová řada.
+        clock.posun(java.time.Duration.ofMinutes(1))
+        assertEquals(listOf("Holičství"), ZalohaDb(dbA, dA, clock).obnovit(zB))
+        assertEquals("Z270201120100-1", a.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis)
+    }
+
+    @Test
+    fun `predpona rady se vejde do porad_cis i s desetimistnym cislem`() {
+        val r = ZalohaDb.novaRada(Instant.parse("2027-12-31T23:59:59Z"))
+        assertEquals("Z280101005959-", r)
+        assertTrue(cz.eet.core.EetFormat.STRING25.matches(r + 9_999_999_999L))
+    }
+
+    @Test
+    fun `migrace databaze z verze 1 prida predponu rady`() {
+        val d = app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver(app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.IN_MEMORY)
+        d.execute(null, """CREATE TABLE subjekt (id INTEGER PRIMARY KEY AUTOINCREMENT, nazev TEXT NOT NULL,
+            dic TEXT NOT NULL, id_jednotky INTEGER NOT NULL, id_pokl TEXT NOT NULL, cert_alias TEXT,
+            cert_platnost_do INTEGER, iban TEXT, dalsi_porad_cis INTEGER NOT NULL DEFAULT 1,
+            vytvoreno_ms INTEGER NOT NULL)""", 0)
+        d.execute(null, "INSERT INTO subjekt (nazev, dic, id_jednotky, id_pokl, dalsi_porad_cis, vytvoreno_ms) VALUES ('A', 'CZ1234567890', 1, 'P', 7, 0)", 0)
+        EetDatabase.Schema.migrate(d, 1, EetDatabase.Schema.version)
+        val s = EetDatabase(d).subjektQueries.vsechny().executeAsOne()
+        assertEquals(null, s.rada_porad_cis)
+        assertEquals("7", s.dalsiPoradCis)
     }
 
     @Test

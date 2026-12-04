@@ -1,0 +1,2 @@
+-- Verze 1 → 2: předpona řady pořadových čísel (nová řada po obnově zálohy).
+ALTER TABLE subjekt ADD COLUMN rada_porad_cis TEXT;

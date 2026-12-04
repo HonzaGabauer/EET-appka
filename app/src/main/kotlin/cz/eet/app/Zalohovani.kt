@@ -20,6 +20,7 @@ import cz.eet.data.DriveAutorizaceException
 import cz.eet.data.DriveSoubor
 import cz.eet.data.DriveZaloha
 import cz.eet.data.ZalohaDb
+import cz.eet.data.dalsiPoradCis
 import cz.eet.data.ZalohaException
 import cz.eet.data.ZalohaFormat
 import cz.eet.data.ZalohaObsah
@@ -132,13 +133,18 @@ class ZalohaSluzba(
 
     fun rozsifrovat(data: ByteArray, heslo: CharArray): ZalohaObsah = ZalohaFormat.rozsifrovat(data, heslo)
 
-    /** Nahradí všechna data zálohou. Heslo, kterým šla otevřít, se uloží jako heslo dalších záloh. */
-    fun obnovit(obsah: ZalohaObsah, heslo: CharArray) {
+    /**
+     * Nahradí všechna data zálohou. Heslo, kterým šla otevřít, se uloží jako heslo dalších záloh.
+     * Vrací pořadové číslo, kterým pokračují subjekty s novou řadou (null = řady pokračují).
+     */
+    fun obnovit(obsah: ZalohaObsah, heslo: CharArray): String? {
         certifikaty.nahraditVse(obsah.certifikaty)
-        zalohaDb.obnovit(obsah)
+        val noveRady = zalohaDb.obnovit(obsah)
         nastavitHeslo(heslo)
         val subjekty = db.subjektQueries.vsechny().executeAsList()
         if (subjekty.none { it.id == nastaveni.vybranySubjekt.value }) nastaveni.vybratSubjekt(subjekty.firstOrNull()?.id)
+        if (noveRady.isEmpty()) return null
+        return subjekty.firstOrNull { it.nazev in noveRady }?.dalsiPoradCis
     }
 
     suspend fun naDrive(): DriveSoubor {

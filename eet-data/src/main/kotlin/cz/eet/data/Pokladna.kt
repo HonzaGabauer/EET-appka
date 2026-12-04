@@ -93,7 +93,7 @@ public class Pokladna(
                 eicPopl = s.dic,
                 idJednotky = s.id_jednotky.toInt(),
                 idPokl = s.id_pokl,
-                poradCis = s.dalsi_porad_cis.toString(),
+                poradCis = s.dalsiPoradCis,
                 datTrzby = datTrzby,
                 celkTrzbaHalere = castka,
             )

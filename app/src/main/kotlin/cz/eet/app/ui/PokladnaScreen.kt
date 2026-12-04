@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.eet.data.Spayd
 import cz.eet.data.StavFronty
 import cz.eet.data.ZpusobPlatby
+import cz.eet.data.dalsiPoradCis
 
 private val ZPUSOBY = listOf(ZpusobPlatby.HOTOVE to "Hotově", ZpusobPlatby.KARTA to "Karta", ZpusobPlatby.QR to "QR")
 
@@ -147,7 +148,7 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
     if (potvrditQr) {
         val castka = vstup.halere ?: 0
         // Zpráva pro příjemce = pořadové číslo, které tržba dostane (řada subjektu).
-        val poradCis = s.dalsi_porad_cis.toString()
+        val poradCis = s.dalsiPoradCis
         val spayd = remember(s.iban, castka, poradCis) {
             s.iban?.let { runCatching { Spayd.platba(it, castka, poradCis, poradCis) }.getOrNull() }
         }

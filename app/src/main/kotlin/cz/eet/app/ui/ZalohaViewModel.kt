@@ -126,12 +126,16 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
         val o = _obnova.value as? Obnova.Potvrdit ?: return
         _obnova.value = null
         prace("Obnovuji data…") {
-            g.zaloha.obnovit(o.obsah, o.heslo)
+            val novaRada = g.zaloha.obnovit(o.obsah, o.heslo)
             o.heslo.fill(' ')
             _maHeslo.value = true
             g.planovac.naplanovat()
             _hlaska.value = "Obnoveno: " + Format.pocet(o.obsah.pocetSubjektu, "subjekt", "subjekty", "subjektů") +
-                ", " + Format.pocet(o.obsah.pocetTrzeb, "tržba", "tržby", "tržeb") + "."
+                ", " + Format.pocet(o.obsah.pocetTrzeb, "tržba", "tržby", "tržeb") + "." +
+                (novaRada?.let {
+                    " Pořadová čísla pokračují novou řadou ($it…), aby se neopakovala čísla, " +
+                        "která mezitím mohla odejít do EET z jiného zařízení."
+                } ?: "")
         }
     }
 

@@ -9,7 +9,10 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.crypto.Cipher
@@ -179,7 +182,11 @@ public object ZalohaFormat {
  * Export a obnova tabulek databáze pro zálohu. Pracuje se sloupci podle `PRAGMA table_info`,
  * takže záloha přežije přidání sloupců v novější verzi (chybějící sloupce dostanou výchozí hodnotu).
  */
-public class ZalohaDb(private val db: EetDatabase, private val driver: SqlDriver) {
+public class ZalohaDb(
+    private val db: EetDatabase,
+    private val driver: SqlDriver,
+    private val clock: Clock = Clock.systemDefaultZone(),
+) {
     public fun export(): Map<String, Tabulka> = db.transactionWithResult {
         TABULKY.associateWith { tabulka ->
             val sloupce = sloupce(tabulka)
@@ -194,15 +201,22 @@ public class ZalohaDb(private val db: EetDatabase, private val driver: SqlDriver
     }
 
     /**
-     * Smaže všechna data a nahradí je zálohou (v jedné transakci). Řada pořadových čísel stejné
-     * pokladny (DIČ, jednotka, označení) se ale nevrací zpět – zůstane vyšší z obou hodnot, aby se
-     * po obnově starší zálohy neopakovala čísla, která už odešla do EET.
+     * Smaže všechna data a nahradí je zálohou (v jedné transakci).
+     *
+     * Pořadová čísla se nesmí opakovat, ale záloha může být starší než poslední odeslaná tržba
+     * (třeba z jiného telefonu). Proto:
+     * - pokladna (DIČ, jednotka, označení) se stejnou řadou je i v tomto zařízení → pokračuje se
+     *   vyšším z obou čísel (tohle zařízení ví, kam až došlo),
+     * - jinak (nový telefon, přeinstalace) se založí nová řada `Z<rrMMddHHmmss>-1`; číslo, které
+     *   mezitím odešlo z jiného zařízení, tak nikdy nedostane jiná tržba.
+     *
+     * Vrací názvy subjektů, kterým začala nová řada (pro upozornění uživatele).
      */
-    public fun obnovit(obsah: ZalohaObsah) {
+    public fun obnovit(obsah: ZalohaObsah): List<String> {
         if (obsah.schema > EetDatabase.Schema.version) {
             throw ZalohaException("Zálohu vytvořila novější verze appky – appku aktualizujte.")
         }
-        db.transaction {
+        return db.transactionWithResult {
             val puvodniRady = db.subjektQueries.vsechny().executeAsList()
             TABULKY.reversed().forEach { driver.execute(null, "DELETE FROM $it", 0) }
             TABULKY.forEach { tabulka ->
@@ -217,9 +231,22 @@ public class ZalohaDb(private val db: EetDatabase, private val driver: SqlDriver
                     }
                 }
             }
-            puvodniRady.forEach { db.subjektQueries.poradCisAspon(it.dalsi_porad_cis, it.dic, it.id_jednotky, it.id_pokl) }
-        }
-        driver.notifyListeners(*TABULKY.toTypedArray())
+            val novaRada = novaRada(clock.instant())
+            val nove = mutableListOf<String>()
+            db.subjektQueries.vsechny().executeAsList().forEach { s ->
+                val mistni = puvodniRady.firstOrNull {
+                    it.dic == s.dic && it.id_jednotky == s.id_jednotky && it.id_pokl == s.id_pokl &&
+                        it.rada_porad_cis == s.rada_porad_cis
+                }
+                if (mistni != null) {
+                    db.subjektQueries.nastavitRadu(s.rada_porad_cis, maxOf(s.dalsi_porad_cis, mistni.dalsi_porad_cis), s.id)
+                } else {
+                    db.subjektQueries.nastavitRadu(novaRada, 1, s.id)
+                    nove += s.nazev
+                }
+            }
+            nove
+        }.also { driver.notifyListeners(*TABULKY.toTypedArray()) }
     }
 
     private fun sloupce(tabulka: String): List<String> =
@@ -232,5 +259,9 @@ public class ZalohaDb(private val db: EetDatabase, private val driver: SqlDriver
     public companion object {
         /** Pořadí kvůli cizím klíčům: nejdřív subjekty, pak tržby. */
         public val TABULKY: List<String> = listOf("subjekt", "trzba")
+
+        /** Předpona nové řady pořadových čísel, např. `Z270201101530-` (max. 25 znaků i s číslem). */
+        public fun novaRada(cas: Instant, zona: ZoneId = ZoneId.of("Europe/Prague")): String =
+            "Z" + DateTimeFormatter.ofPattern("yyMMddHHmmss").format(cas.atZone(zona)) + "-"
     }
 }

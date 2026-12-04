@@ -47,3 +47,7 @@ public data class VysledekOvereni(
 
 /** Výsledek jednoho průchodu frontou. */
 public data class SouhrnFronty(val odeslano: Int, val opakovat: Int, val chyba: Int, val preskoceno: Int)
+
+/** Pořadové číslo, které dostane příští tržba subjektu (předpona řady + číslo). */
+public val cz.eet.data.db.Subjekt.dalsiPoradCis: String
+    get() = (rada_porad_cis ?: "") + dalsi_porad_cis
