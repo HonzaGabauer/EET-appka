@@ -1,10 +1,20 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 // AGP 9 má Kotlin vestavěný – plugin org.jetbrains.kotlin.android se nepoužívá.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Podpis release buildu (upload key pro Google Play). Hodnoty z keystore.properties v kořeni repa
+// (je v .gitignore), nebo z proměnných prostředí EET_KEYSTORE, EET_KEYSTORE_PASSWORD, EET_KEY_ALIAS,
+// EET_KEY_PASSWORD. Bez nich se release podepíše debug klíčem – jen pro zkoušku, na Play nepůjde.
+val podpis = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.isFile }?.reader()?.use { load(it) }
+}
+fun podpisHodnota(klic: String, env: String): String? = podpis.getProperty(klic) ?: System.getenv(env)
+val keystoreSoubor = podpisHodnota("storeFile", "EET_KEYSTORE")?.let { rootProject.file(it) }
 
 android {
     namespace = "cz.eet.app"
@@ -20,9 +30,23 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (keystoreSoubor != null) {
+            create("upload") {
+                storeFile = keystoreSoubor
+                storePassword = podpisHodnota("storePassword", "EET_KEYSTORE_PASSWORD")
+                keyAlias = podpisHodnota("keyAlias", "EET_KEY_ALIAS")
+                keyPassword = podpisHodnota("keyPassword", "EET_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

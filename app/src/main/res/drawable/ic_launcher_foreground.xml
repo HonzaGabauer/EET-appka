@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikona: účtenka s potvrzením. Plocha 108×108, viditelný kruh Ø66 uprostřed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,28h36v48l-4.5,-3 -4.5,3 -4.5,-3 -4.5,3 -4.5,-3 -4.5,3 -4.5,-3 -4.5,3z" />
+    <path android:fillColor="#1B6E4F"
+        android:pathData="M42,36h24v3h-24zM42,44h24v3h-24zM42,52h14v3h-14z" />
+    <path android:fillColor="#1B6E4F"
+        android:pathData="M68,53a13,13 0,1 1,0 26a13,13 0,1 1,0 -26z" />
+    <path android:fillColor="#F2B230"
+        android:pathData="M68,55.5a10.5,10.5 0,1 1,0 21a10.5,10.5 0,1 1,0 -21z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M63.2,66.2l3.3,3.3 6.4,-6.8" />
+</vector>

@@ -21,5 +21,6 @@ certs/
 *.cer
 password*.txt
 *heslo*
+keystore.properties
 .env
 .env.*

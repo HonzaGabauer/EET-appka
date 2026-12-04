@@ -46,6 +46,11 @@ APK je pak v `app\build\outputs\apk\debug\app-debug.apk`. Na telefon ho nainstal
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
+Release (zmenšený R8, ~2 MB) pro Google Play: `.\gradlew.bat :app:bundleRelease`. Podepisuje
+se upload klíčem z `keystore.properties` (vzor `keystore.properties.example`, soubor je v
+`.gitignore`). Bez něj se podepíše debug klíčem, takže jde jen vyzkoušet. Texty do obchodu, grafika,
+zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/play/README.md).
+
 ### Export, QR platba a záloha
 
 - **Export CSV** (Nastavení → Export pro účetní): subjekt + období; UTF-8 s BOM, středník,
