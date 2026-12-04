@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -30,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,7 +87,11 @@ fun TrzbyScreen(vm: AppViewModel, modifier: Modifier) {
         if (trzby.isEmpty()) {
             Text("Žádné tržby.", modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        // Nová tržba přibude nahoru. LazyColumn by si jinak držel pozici na dosud první položce
+        // a novinka by zůstala schovaná nad okrajem – proto při změně nejnovější tržby nahoru.
+        val seznam = rememberLazyListState()
+        LaunchedEffect(trzby.firstOrNull()?.id) { seznam.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxSize(), state = seznam) {
             items(trzby, key = { it.id }) { t ->
                 RadekTrzby(
                     t,
