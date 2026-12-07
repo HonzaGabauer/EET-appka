@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -135,10 +136,14 @@ private fun Aplikace(vm: AppViewModel) {
         },
     ) { padding ->
         val m = Modifier.padding(padding)
-        when (zalozka) {
-            Zalozka.POKLADNA -> PokladnaScreen(vm, m, otevritSubjekt = { editor = it ?: 0L })
-            Zalozka.TRZBY -> TrzbyScreen(vm, m)
-            Zalozka.NASTAVENI -> NastaveniScreen(vm, zvm, m, otevritSubjekt = { editor = it ?: 0L })
+        // Stav záložek (rozepsaná částka a rozpis DPH na pokladně…) přežije přepnutí na jinou záložku.
+        val stavyZalozek = rememberSaveableStateHolder()
+        stavyZalozek.SaveableStateProvider(zalozka.name) {
+            when (zalozka) {
+                Zalozka.POKLADNA -> PokladnaScreen(vm, m, otevritSubjekt = { editor = it ?: 0L })
+                Zalozka.TRZBY -> TrzbyScreen(vm, m)
+                Zalozka.NASTAVENI -> NastaveniScreen(vm, zvm, m, otevritSubjekt = { editor = it ?: 0L })
+            }
         }
     }
 }

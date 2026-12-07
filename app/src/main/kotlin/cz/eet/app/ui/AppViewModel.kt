@@ -9,6 +9,8 @@ import cz.eet.app.Vzhled
 import cz.eet.app.graph
 import cz.eet.core.EetCertificateException
 import cz.eet.core.EetValidationException
+import cz.eet.data.CastDph
+import cz.eet.data.Dph
 import cz.eet.data.Pokladna
 import cz.eet.data.StavFronty
 import cz.eet.data.StavTrzby
@@ -88,14 +90,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         StavTrzby.CHYBA -> VysledekEvidence.Chyba(t.castka, t.posledni_chyba ?: "Neznámá chyba")
     }
 
-    fun evidovat(castka: Long, zpusob: ZpusobPlatby) {
+    fun evidovat(castka: Long, zpusob: ZpusobPlatby, rozpisDph: List<CastDph> = emptyList()) {
         val s = subjekt.value ?: return
         if (_odesilani.value) return
         _odesilani.value = true
         viewModelScope.launch {
             try {
                 sledovani?.cancel()
-                val t = withContext(Dispatchers.IO) { pokladna.evidovat(s.id, castka, zpusob) }
+                val t = withContext(Dispatchers.IO) { pokladna.evidovat(s.id, castka, zpusob, rozpisDph) }
                 val po = g.fronta.odeslat(t.id) ?: t
                 sledovani?.cancel()
                 _vysledek.value = vysledekZ(po)
@@ -182,19 +184,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun infoCertifikatu(alias: String?): CertStore.Info? = alias?.let { g.certifikaty.info(it) }
 
     /** Uloží subjekt; vrací chybovou hlášku, nebo null při úspěchu. */
-    suspend fun ulozitSubjekt(id: Long?, nazev: String, dic: String, jednotka: String, pokladnaId: String, iban: String): Pair<Long?, String?> =
+    suspend fun ulozitSubjekt(
+        id: Long?,
+        nazev: String,
+        dic: String,
+        jednotka: String,
+        pokladnaId: String,
+        iban: String,
+        platceDph: Boolean,
+        sazbyDph: String,
+    ): Pair<Long?, String?> =
         withContext(Dispatchers.IO) {
             val j = jednotka.trim().toIntOrNull() ?: return@withContext null to "Číslo evidenční jednotky musí být číslo."
             if (nazev.isBlank()) return@withContext null to "Vyplňte název."
             try {
                 val d = dic.trim().uppercase().let { if (it.startsWith("CZ")) it else "CZ$it" }
                 val ib = iban.replace(" ", "").uppercase().ifBlank { null }
+                val sazby = Dph.sazby(sazbyDph)
                 if (id == null) {
-                    val nove = pokladna.pridatSubjekt(nazev.trim(), d, j, pokladnaId.trim(), ib)
+                    val nove = pokladna.pridatSubjekt(nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby)
                     if (subjekt.value == null) g.nastaveni.vybratSubjekt(nove)
                     nove to null
                 } else {
-                    pokladna.upravitSubjekt(id, nazev.trim(), d, j, pokladnaId.trim(), ib)
+                    pokladna.upravitSubjekt(id, nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby)
                     id to null
                 }
             } catch (e: EetValidationException) {

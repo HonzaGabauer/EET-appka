@@ -48,6 +48,7 @@ import cz.eet.data.StavTrzby
 import cz.eet.data.ZpusobPlatby
 import cz.eet.data.db.SouctyPoDnech
 import cz.eet.data.db.Trzba
+import cz.eet.data.rozpisDph
 import cz.eet.data.stavTrzby
 import java.time.Instant
 
@@ -122,6 +123,12 @@ fun TrzbyScreen(vm: AppViewModel, modifier: Modifier) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(Format.kc(t.castka) + " · " + zpusobText(t.zpusob_platby))
+                    t.rozpisDph.forEach { c ->
+                        Text(
+                            "${c.sazba} %: ${Format.kc(c.castka)} (základ ${Format.kc(c.zaklad)}, DPH ${Format.kc(c.dan)})",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Text("Čas: ${Format.datumCas(t.dat_trzby_ms)}")
                     Text("Stav: ${stavText(t.stavTrzby)}")
                     t.pok?.let { Text("POK: $it" + if (t.pok_test == 1L) " (testovací)" else "") }

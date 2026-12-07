@@ -38,7 +38,7 @@ class PokladnaTest {
     @Test
     fun `trzba si uklada kopii udaju subjektu`() {
         val t = pokladna.evidovat(holic, 25_000, ZpusobPlatby.HOTOVE)
-        pokladna.upravitSubjekt(holic, "Holičství", "CZ1234567890", 44, "POKL2", null)
+        pokladna.upravitSubjekt(holic, "Holičství", "CZ1234567890", 44, "POKL2", null, false, Dph.VYCHOZI_SAZBY)
         val ulozena = pokladna.trzba(t.id)!!
         assertEquals(24L, ulozena.id_jednotky)
         assertEquals("POKL1", ulozena.id_pokl)

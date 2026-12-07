@@ -32,17 +32,41 @@ public class Pokladna(
 
     // --- subjekty --------------------------------------------------------------------------
 
-    public fun pridatSubjekt(nazev: String, dic: String, idJednotky: Int, idPokl: String, iban: String? = null): Long {
+    public fun pridatSubjekt(
+        nazev: String,
+        dic: String,
+        idJednotky: Int,
+        idPokl: String,
+        iban: String? = null,
+        platceDph: Boolean = false,
+        sazbyDph: List<Int> = Dph.VYCHOZI_SAZBY,
+    ): Long {
         zkontrolovatSubjekt(dic, idJednotky, idPokl)
+        val sazby = Dph.sazby(Dph.sazbyText(sazbyDph))
         return db.transactionWithResult {
             db.subjektQueries.vlozit(nazev, dic, idJednotky.toLong(), idPokl, null, null, iban?.let(Spayd::normalizovatIban), clock.millis())
-            db.subjektQueries.posledniId().executeAsOne()
+            val id = db.subjektQueries.posledniId().executeAsOne()
+            db.subjektQueries.nastavitDph(if (platceDph) 1 else 0, Dph.sazbyText(sazby), id)
+            id
         }
     }
 
-    public fun upravitSubjekt(id: Long, nazev: String, dic: String, idJednotky: Int, idPokl: String, iban: String?) {
+    public fun upravitSubjekt(
+        id: Long,
+        nazev: String,
+        dic: String,
+        idJednotky: Int,
+        idPokl: String,
+        iban: String?,
+        platceDph: Boolean,
+        sazbyDph: List<Int>,
+    ) {
         zkontrolovatSubjekt(dic, idJednotky, idPokl)
-        db.subjektQueries.upravit(nazev, dic, idJednotky.toLong(), idPokl, iban?.let(Spayd::normalizovatIban), id)
+        val sazby = Dph.sazby(Dph.sazbyText(sazbyDph))
+        db.transaction {
+            db.subjektQueries.upravit(nazev, dic, idJednotky.toLong(), idPokl, iban?.let(Spayd::normalizovatIban), id)
+            db.subjektQueries.nastavitDph(if (platceDph) 1 else 0, Dph.sazbyText(sazby), id)
+        }
     }
 
     public fun nastavitCertifikat(subjektId: Long, alias: String?, platnostDo: Instant?) {
@@ -63,10 +87,18 @@ public class Pokladna(
     /**
      * Uloží novou tržbu do fronty (stav CEKA) a přidělí jí další pořadové číslo subjektu.
      * Datum tržby = teď. Odeslání: [EetFronta.odeslat].
+     *
+     * U plátce DPH se uloží rozpis podle sazeb: [rozpisDph] (součet musí dát částku), nebo – když
+     * je prázdný – celá částka ve výchozí sazbě subjektu. U neplátce se rozpis ignoruje.
      */
-    public fun evidovat(subjektId: Long, castkaHalere: Long, zpusob: ZpusobPlatby): DbTrzba {
+    public fun evidovat(
+        subjektId: Long,
+        castkaHalere: Long,
+        zpusob: ZpusobPlatby,
+        rozpisDph: List<CastDph> = emptyList(),
+    ): DbTrzba {
         if (castkaHalere <= 0) throw EetValidationException("Částka musí být větší než nula.")
-        return vlozit(subjektId, castkaHalere, zpusob, stornoK = null)
+        return vlozit(subjektId, castkaHalere, zpusob, stornoK = null, rozpis = rozpisDph)
     }
 
     /**
@@ -80,13 +112,31 @@ public class Pokladna(
         if (db.trzbaQueries.stornoK(trzbaId).executeAsList().isNotEmpty()) {
             throw EetValidationException("Tržba ${puvodni.porad_cis} už je stornovaná.")
         }
-        vlozit(puvodni.subjekt_id, -puvodni.castka, ZpusobPlatby.valueOf(puvodni.zpusob_platby), stornoK = trzbaId)
+        // Storno nese zrcadlový rozpis DPH původní tržby (i kdyby se mezitím změnily sazby subjektu).
+        val rozpis = puvodni.rozpisDph.map { it.copy(castka = -it.castka) }
+        vlozit(puvodni.subjekt_id, -puvodni.castka, ZpusobPlatby.valueOf(puvodni.zpusob_platby), stornoK = trzbaId, rozpis = rozpis, storno = true)
     }
 
-    private fun vlozit(subjektId: Long, castka: Long, zpusob: ZpusobPlatby, stornoK: Long?): DbTrzba =
+    private fun vlozit(
+        subjektId: Long,
+        castka: Long,
+        zpusob: ZpusobPlatby,
+        stornoK: Long?,
+        rozpis: List<CastDph>,
+        storno: Boolean = false,
+    ): DbTrzba =
         db.transactionWithResult {
             val s = db.subjektQueries.podleId(subjektId).executeAsOneOrNull()
                 ?: throw EetValidationException("Subjekt $subjektId neexistuje.")
+            val rozpisDph = when {
+                storno -> rozpis
+                !s.platceDph -> emptyList()
+                rozpis.isEmpty() -> listOf(CastDph(s.sazbyDph.first(), castka))
+                else -> Dph.sloucit(rozpis).also { r ->
+                    if (r.sumOf { it.castka } != castka) throw EetValidationException("Rozpis DPH nedává celkovou částku.")
+                    if (r.any { it.castka <= 0 || it.sazba !in 0..99 }) throw EetValidationException("Neplatný rozpis DPH.")
+                }
+            }
             val ted = clock.instant()
             val datTrzby = EetFormat.dateTime(ted)
             val trzba = EetTrzba(
@@ -113,6 +163,7 @@ public class Pokladna(
                 pristi_pokus_ms = ted.toEpochMilli(),
                 storno_k = stornoK,
                 vytvoreno_ms = ted.toEpochMilli(),
+                rozpis_dph = Dph.rozpisText(rozpisDph),
             )
             val id = db.trzbaQueries.posledniId().executeAsOne()
             db.trzbaQueries.podleId(id).executeAsOne()

@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Schedule
@@ -28,6 +31,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -38,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,10 +56,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.eet.data.CastDph
+import cz.eet.data.Dph
 import cz.eet.data.Spayd
 import cz.eet.data.StavFronty
 import cz.eet.data.ZpusobPlatby
 import cz.eet.data.dalsiPoradCis
+import cz.eet.data.platceDph
+import cz.eet.data.sazbyDph
 
 private val ZPUSOBY = listOf(ZpusobPlatby.HOTOVE to "Hotově", ZpusobPlatby.KARTA to "Karta", ZpusobPlatby.QR to "QR")
 
@@ -86,13 +95,38 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
         return
     }
 
+    // DPH: plátce s více sazbami může účet rozepsat (např. jídlo 12 % + alkohol 21 %).
+    // Do EET jde jen celková částka; rozpis se uloží pro účetní.
+    val sazby = s.sazbyDph
+    val vicSazeb = s.platceDph && sazby.size > 1
+    var zvolenaSazba by rememberSaveable(s.id) { mutableIntStateOf(sazby.first()) }
+    val sazba = zvolenaSazba.takeIf { it in sazby } ?: sazby.first()
+    var rozpisText by rememberSaveable(s.id) { mutableStateOf("") }
+    val rozpis = if (vicSazeb) Dph.rozpis(rozpisText) else emptyList()
+    val casti = rozpis + listOfNotNull(vstup.halere?.takeIf { it > 0 }?.let { CastDph(sazba, it) })
+    val celkem = if (vicSazeb) casti.sumOf { it.castka } else vstup.halere ?: 0
+
     fun evidovat() {
-        val h = vstup.halere ?: return
-        vm.evidovat(h, zpusob)
+        if (celkem <= 0) return
+        vm.evidovat(celkem, zpusob, if (vicSazeb) casti else emptyList())
+        text = ""
+        rozpisText = ""
+    }
+
+    fun pridatDoRozpisu() {
+        val h = vstup.halere?.takeIf { it > 0 } ?: return
+        rozpisText = Dph.rozpisText(rozpis + CastDph(sazba, h)).orEmpty()
         text = ""
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    // Výška klávesnice podle obrazovky: nad klávesnicí má zbýt ~210 dp na plnou kartu výsledku.
+    // Když ani se 40dp klávesami nezbude, přepne se obrazovka do kompaktní podoby (malý telefon).
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    val ostatni = if (vicSazeb) 290.dp else 222.dp // subjekt, řádky pod klávesnicí, tlačítko, mezery
+    val klavesa = ((maxHeight - ostatni - 210.dp) / 4).coerceIn(40.dp, 60.dp)
+    val kompakt = maxHeight - ostatni - klavesa * 4 < 210.dp
+    val mezera = if (kompakt) 6.dp else 12.dp
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         VyberSubjektu(subjekty.map { it.id to it.nazev }, s.id, s.nazev, vm::vybratSubjekt)
         if (s.cert_alias == null) {
             Upozorneni("Subjekt nemá certifikát – tržby se uloží, ale neodešlou.", Icons.Filled.Warning) { otevritSubjekt(s.id) }
@@ -101,26 +135,72 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val v = vysledek
-            if (v != null && text.isEmpty()) {
-                VysledekKarta(v, vm::zavritVysledek)
+            if (v != null && text.isEmpty() && rozpis.isEmpty()) {
+                VysledekKarta(v, kompakt, vm::zavritVysledek)
             } else {
-                Text(
-                    vstup.zobrazeni + " Kč",
-                    fontSize = 56.sp,
-                    fontWeight = FontWeight.Light,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                    if (rozpis.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                rozpis.joinToString("  +  ") { "${Format.kc(it.castka)} (${it.sazba} %)" },
+                                style = if (kompakt) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.End,
+                                maxLines = if (kompakt) 1 else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { rozpisText = "" }, modifier = Modifier.size(if (kompakt) 28.dp else 48.dp)) {
+                                Icon(Icons.Filled.Close, "Zrušit rozpis")
+                            }
+                        }
+                    }
+                    Text(
+                        vstup.zobrazeni + " Kč",
+                        fontSize = when {
+                            rozpis.isEmpty() -> if (kompakt) 48.sp else 56.sp
+                            kompakt -> 32.sp
+                            else -> 44.sp
+                        },
+                        fontWeight = FontWeight.Light,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    // Na malé obrazovce ukazuje celkovou částku tlačítko „Evidovat …“.
+                    if (rozpis.isNotEmpty() && !kompakt) {
+                        Text("Celkem ${Format.kc(celkem)}", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
         }
 
         Klavesnice(
+            vyska = klavesa,
+            mezera = if (kompakt) 6.dp else 8.dp,
             stisk = { text = vstup.stisk(it).text; if (vysledek != null) vm.zavritVysledek() },
             smazat = { text = vstup.smazat().text },
             vymazat = { text = "" },
         )
-        Spacer(Modifier.height(12.dp))
+        if (vicSazeb) {
+            Spacer(Modifier.height(if (kompakt) 6.dp else 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                    sazby.forEachIndexed { i, x ->
+                        SegmentedButton(
+                            selected = sazba == x,
+                            onClick = { zvolenaSazba = x },
+                            shape = SegmentedButtonDefaults.itemShape(i, sazby.size),
+                        ) { Text("$x %") }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                FilledTonalButton(onClick = ::pridatDoRozpisu, enabled = (vstup.halere ?: 0) > 0) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+                    Text("Přidat")
+                }
+            }
+        }
+        Spacer(Modifier.height(if (kompakt) 6.dp else if (vicSazeb) 8.dp else 12.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             ZPUSOBY.forEachIndexed { i, (z, popis) ->
                 SegmentedButton(
@@ -130,23 +210,24 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
                 ) { Text(popis) }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(mezera))
         Button(
             onClick = { if (zpusob == ZpusobPlatby.QR) potvrditQr = true else evidovat() },
-            enabled = (vstup.halere ?: 0) > 0 && !odesilani,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            enabled = celkem > 0 && !odesilani,
+            modifier = Modifier.fillMaxWidth().height(if (kompakt) 48.dp else 56.dp),
         ) {
             if (odesilani) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
-                Text("Evidovat tržbu", fontSize = 18.sp)
+                Text(if (rozpis.isEmpty()) "Evidovat tržbu" else "Evidovat ${Format.kc(celkem)}", fontSize = 18.sp)
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(mezera))
+    }
     }
 
     if (potvrditQr) {
-        val castka = vstup.halere ?: 0
+        val castka = celkem
         // Zpráva pro příjemce = pořadové číslo, které tržba dostane (řada subjektu).
         val poradCis = s.dalsiPoradCis
         val spayd = remember(s.iban, castka, poradCis) {
@@ -238,7 +319,7 @@ fun Upozorneni(
 }
 
 @Composable
-private fun VysledekKarta(v: VysledekEvidence, zavrit: () -> Unit) {
+private fun VysledekKarta(v: VysledekEvidence, kompakt: Boolean, zavrit: () -> Unit) {
     val (barva, ikona, nadpis, popis) = when (v) {
         is VysledekEvidence.Odeslano -> Ctverice(
             barvaOdeslano(), Icons.Filled.CheckCircle, "Odesláno",
@@ -250,11 +331,33 @@ private fun VysledekKarta(v: VysledekEvidence, zavrit: () -> Unit) {
         )
         is VysledekEvidence.Chyba -> Ctverice(MaterialTheme.colorScheme.error, Icons.Filled.Error, "Chyba", v.text)
     }
+    val poradCis = when (v) {
+        is VysledekEvidence.Odeslano -> v.poradCis
+        is VysledekEvidence.Ceka -> v.poradCis
+        is VysledekEvidence.Chyba -> null
+    }
     Card(
         onClick = zavrit,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
+        if (kompakt) {
+            // Malý telefon: vodorovně a nanejvýš tři řádky, ať se karta vejde nad klávesnici.
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(ikona, null, tint = barva, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.size(12.dp))
+                Column {
+                    Text("$nadpis · ${Format.kc(v.castka)}", style = MaterialTheme.typography.titleMedium, color = barva, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(poradCis?.let { "č. $it" }, popis.replace("\n", " · ")).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            return@Card
+        }
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(ikona, null, tint = barva, modifier = Modifier.size(48.dp))
             Text(Format.kc(v.castka), style = MaterialTheme.typography.headlineMedium)
@@ -284,13 +387,13 @@ private data class Ctverice(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Klavesnice(stisk: (Char) -> Unit, smazat: () -> Unit, vymazat: () -> Unit) {
+private fun Klavesnice(vyska: androidx.compose.ui.unit.Dp, mezera: androidx.compose.ui.unit.Dp, stisk: (Char) -> Unit, smazat: () -> Unit, vymazat: () -> Unit) {
     val radky = listOf("123", "456", "789", ",0<")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(mezera)) {
         radky.forEach { radek ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 radek.forEach { c ->
-                    val m = Modifier.weight(1f).height(60.dp)
+                    val m = Modifier.weight(1f).height(vyska)
                     if (c == '<') {
                         Surface(
                             shape = MaterialTheme.shapes.medium,

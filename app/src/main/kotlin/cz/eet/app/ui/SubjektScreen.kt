@@ -49,6 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.eet.core.EetEnvironment
 import cz.eet.data.VysledekOvereni
+import cz.eet.data.sazbyDph
+import cz.eet.data.platceDph
+import cz.eet.data.Dph
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.Row
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +72,8 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     var jednotka by rememberSaveable { mutableStateOf(s?.id_jednotky?.toString() ?: "") }
     var pokladna by rememberSaveable { mutableStateOf(s?.id_pokl ?: "1") }
     var iban by rememberSaveable { mutableStateOf(s?.iban ?: "") }
+    var platceDph by rememberSaveable { mutableStateOf(s?.platceDph ?: false) }
+    var sazbyDph by rememberSaveable { mutableStateOf(Dph.sazbyText(s?.sazbyDph ?: Dph.VYCHOZI_SAZBY)) }
     var chyba by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
 
@@ -86,7 +94,7 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     fun ulozit(potom: (Long) -> Unit = {}) {
         focus.clearFocus()
         scope.launch {
-            val (nove, err) = vm.ulozitSubjekt(id, nazev, dic, jednotka, pokladna, iban)
+            val (nove, err) = vm.ulozitSubjekt(id, nazev, dic, jednotka, pokladna, iban, platceDph, sazbyDph)
             chyba = err
             if (nove != null) {
                 id = nove
@@ -131,6 +139,23 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plátce DPH")
+                    Text(
+                        "Tržby se rozepíšou podle sazeb pro účetní. Do EET se DPH neposílá.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = platceDph, onCheckedChange = { platceDph = it })
+            }
+            if (platceDph) {
+                OutlinedTextField(
+                    sazbyDph, { sazbyDph = it }, label = { Text("Sazby DPH v %") }, singleLine = true,
+                    supportingText = { Text("Oddělené čárkou, první je výchozí – např. 21, 12 (hospoda: 12, 21)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             chyba?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             Button(onClick = { ulozit() }, modifier = Modifier.fillMaxWidth()) { Text("Uložit") }

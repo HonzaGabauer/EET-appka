@@ -51,10 +51,16 @@ se upload klíčem z `keystore.properties` (vzor `keystore.properties.example`, 
 `.gitignore`). Bez něj se podepíše debug klíčem, takže jde jen vyzkoušet. Texty do obchodu, grafika,
 zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/play/README.md), včetně seznamu zbývajících úkolů (GitHub, Play Console, OAuth…).
 
-### Export, QR platba a záloha
+### DPH, export, QR platba a záloha
 
+- **DPH** (subjekt → Plátce DPH): do EET 2.0 se DPH neposílá – zpráva zná jen celkovou částku.
+  U plátce se tržba ukládá s rozpisem podle sazeb (sazby jdou nastavit, první je výchozí, např.
+  „12, 21“ pro hospodu). S jednou sazbou se nic nemění; s více sazbami jde na pokladně účet
+  rozepsat: částka → sazba → „Přidat“ → další částka → „Evidovat“. Storno nese zrcadlový
+  rozpis. Daň se počítá z ceny včetně DPH (cena × sazba / (100 + sazba), na haléře).
 - **Export CSV** (Nastavení → Export pro účetní): subjekt + období; UTF-8 s BOM, středník,
   desetinná čárka – otevře ho český Excel. Sdílí se přes systémové menu (e-mail, Drive…).
+  U plátce DPH má sloupce „Základ X %“ a „DPH X %“ pro každou sazbu v období.
 - **QR platba**: u subjektu vyplňte IBAN (kontroluje se kontrolní číslice). Při volbě QR se
   ukáže kód SPAYD (QR Platba); zpráva i variabilní symbol = pořadové číslo tržby. Tržba se
   eviduje až po „Zaplaceno“.

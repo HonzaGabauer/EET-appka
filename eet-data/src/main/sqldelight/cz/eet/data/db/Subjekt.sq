@@ -14,7 +14,11 @@ CREATE TABLE subjekt (
     vytvoreno_ms INTEGER NOT NULL,
     -- Předpona řady (null = holá čísla). Po obnově zálohy na jiném zařízení se zakládá nová řada,
     -- aby se neopakovala čísla, která už odešla do EET (viz ZalohaDb.obnovit).
-    rada_porad_cis TEXT
+    rada_porad_cis TEXT,
+    -- 1 = plátce DPH: tržby se ukládají s rozpisem podle sazeb (do EET se DPH neposílá).
+    platce_dph INTEGER NOT NULL DEFAULT 0,
+    -- Sazby DPH v %, oddělené čárkou, první je výchozí (např. „21, 12“). Null = výchozí sazby appky.
+    sazby_dph TEXT
 );
 
 vlozit:
@@ -34,6 +38,9 @@ upravit:
 UPDATE subjekt
 SET nazev = ?, dic = ?, id_jednotky = ?, id_pokl = ?, iban = ?
 WHERE id = ?;
+
+nastavitDph:
+UPDATE subjekt SET platce_dph = ?, sazby_dph = ? WHERE id = ?;
 
 nastavitCertifikat:
 UPDATE subjekt SET cert_alias = ?, cert_platnost_do = ? WHERE id = ?;

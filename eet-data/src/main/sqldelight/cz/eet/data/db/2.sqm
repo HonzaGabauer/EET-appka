@@ -1,0 +1,4 @@
+-- Verze 2 → 3: DPH. Plátce DPH a jeho sazby u subjektu, rozpis tržby podle sazeb.
+ALTER TABLE subjekt ADD COLUMN platce_dph INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE subjekt ADD COLUMN sazby_dph TEXT;
+ALTER TABLE trzba ADD COLUMN rozpis_dph TEXT;

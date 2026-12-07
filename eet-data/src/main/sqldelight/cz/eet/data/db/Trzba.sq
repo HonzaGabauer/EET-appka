@@ -31,6 +31,8 @@ CREATE TABLE trzba (
     -- U storna id původní tržby.
     storno_k INTEGER REFERENCES trzba(id),
     vytvoreno_ms INTEGER NOT NULL,
+    -- Rozpis podle sazeb DPH „21=12000;12=34000“ (haléře včetně DPH), jen u plátce. Neposílá se.
+    rozpis_dph TEXT,
     UNIQUE (subjekt_id, porad_cis)
 );
 
@@ -41,8 +43,8 @@ CREATE INDEX trzba_storno ON trzba(storno_k);
 vlozit:
 INSERT INTO trzba (
     subjekt_id, eic_popl, id_jednotky, id_pokl, porad_cis, dat_trzby, dat_trzby_ms, den,
-    castka, zpusob_platby, pristi_pokus_ms, storno_k, vytvoreno_ms
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    castka, zpusob_platby, pristi_pokus_ms, storno_k, vytvoreno_ms, rozpis_dph
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 posledniId:
 SELECT last_insert_rowid();

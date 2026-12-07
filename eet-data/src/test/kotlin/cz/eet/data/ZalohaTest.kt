@@ -132,10 +132,13 @@ class ZalohaTest {
             dic TEXT NOT NULL, id_jednotky INTEGER NOT NULL, id_pokl TEXT NOT NULL, cert_alias TEXT,
             cert_platnost_do INTEGER, iban TEXT, dalsi_porad_cis INTEGER NOT NULL DEFAULT 1,
             vytvoreno_ms INTEGER NOT NULL)""", 0)
+        d.execute(null, "CREATE TABLE trzba (id INTEGER PRIMARY KEY AUTOINCREMENT, castka INTEGER NOT NULL)", 0)
         d.execute(null, "INSERT INTO subjekt (nazev, dic, id_jednotky, id_pokl, dalsi_porad_cis, vytvoreno_ms) VALUES ('A', 'CZ1234567890', 1, 'P', 7, 0)", 0)
         EetDatabase.Schema.migrate(d, 1, EetDatabase.Schema.version)
         val s = EetDatabase(d).subjektQueries.vsechny().executeAsOne()
         assertEquals(null, s.rada_porad_cis)
+        assertEquals(false, s.platceDph)
+        assertEquals(Dph.VYCHOZI_SAZBY, s.sazbyDph)
         assertEquals("7", s.dalsiPoradCis)
     }
 
