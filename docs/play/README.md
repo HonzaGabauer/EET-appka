@@ -21,7 +21,7 @@ Soubory v této složce:
 | --- | --- |
 | `ikona-512.png` | Ikona aplikace (512×512) |
 | `banner-1024x500.png` | Hlavní obrázek (feature graphic) |
-| `snimek-1..4.png` | Snímky z telefonu (1080×2160): Pokladna, Tržby, QR platba, Nastavení |
+| `snimek-1..5.png` | Snímky z telefonu (1080×2160): odeslaná tržba, rozpis účtu podle DPH, přehled tržeb se souhrnem DPH, QR platba, Nastavení |
 | `Grafika.java` | Generátor ikony a banneru (`javac Grafika.java && java Grafika <výstupní složka>`) |
 
 Snímky jsou z testovacího prostředí (playground, smyšlený subjekt).
@@ -41,14 +41,19 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 >
 > Jak to funguje: zadáte částku, vyberete Hotově, Karta nebo QR a stisknete Evidovat tržbu.
 > Hned vidíte, jestli byla tržba odeslána. Bez internetu se tržba uloží a aplikace ji pošle
-> sama, jakmile se spojení obnoví. Upozorní vás, když se blíží 48hodinová lhůta.
+> sama, jakmile se spojení obnoví.
 >
 > Co umí:
 > • odeslání tržby na Finanční správu podepsané vaším certifikátem EET (.p12),
+> • plátci DPH: rozpis účtu podle sazeb (např. jídlo 12 % a pivo 21 %), denní souhrn
+>   základu a daně, sloupce DPH v exportu pro účetní,
+> • upozornění v telefonu, když tržba čeká přes 24 hodin, když ji Finanční správa odmítne
+>   nebo když vám brzy vyprší certifikát – i při zavřené aplikaci,
 > • QR platba (QR Platba / SPAYD) na váš účet, tržba se zaeviduje po zaplacení,
 > • přehled tržeb po dnech se součty za hotovost, kartu a QR,
 > • storno tržby (podržením v přehledu),
-> • více podnikatelů nebo provozoven v jedné aplikaci,
+> • více podnikatelů nebo provozoven v jedné aplikaci, každá s vlastní řadou čísel;
+>   kdo nebere karty, tomu pokladna kartu nenabízí,
 > • export pro účetní do CSV (otevře Excel),
 > • šifrovaná záloha do souboru nebo na váš Google Drive, včetně certifikátů,
 > • tmavý režim, běží i na starších telefonech (Android 8 a novější).
@@ -59,6 +64,7 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Ověření nastavení: tlačítko „Otestovat nastavení“ pošle ověřovací zprávu, která se neeviduje.
 >
 > Tato aplikace není oficiální aplikací Finanční správy ČR. Používá veřejné rozhraní EET 2.0.
+> Aplikace je poskytována zdarma a bez záruky; za evidenci tržeb odpovídá podnikatel.
 
 **Kategorie:** Firmy (Business) · **Štítky:** pokladna, účetnictví · **Kontakt:** e-mail vývojáře
 

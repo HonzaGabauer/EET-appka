@@ -95,6 +95,12 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
             )
             Spacer(Modifier.height(16.dp))
             Button(onClick = { otevritSubjekt(null) }) { Text("Přidat subjekt") }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Aplikace je zdarma a bez záruky. Za evidenci tržeb odpovídá podnikatel.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
         }
         return
     }
