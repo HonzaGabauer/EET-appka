@@ -204,6 +204,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         iban: String,
         platceDph: Boolean,
         sazbyDph: String,
+        bereKarty: Boolean,
     ): Pair<Long?, String?> =
         withContext(Dispatchers.IO) {
             val j = jednotka.trim().toIntOrNull() ?: return@withContext null to "Číslo evidenční jednotky musí být číslo."
@@ -213,11 +214,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val ib = iban.replace(" ", "").uppercase().ifBlank { null }
                 val sazby = Dph.sazby(sazbyDph)
                 if (id == null) {
-                    val nove = pokladna.pridatSubjekt(nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby)
+                    val nove = pokladna.pridatSubjekt(nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby, bereKarty)
                     if (subjekt.value == null) g.nastaveni.vybratSubjekt(nove)
                     nove to null
                 } else {
-                    pokladna.upravitSubjekt(id, nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby)
+                    pokladna.upravitSubjekt(id, nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby, bereKarty)
                     id to null
                 }
             } catch (e: EetValidationException) {

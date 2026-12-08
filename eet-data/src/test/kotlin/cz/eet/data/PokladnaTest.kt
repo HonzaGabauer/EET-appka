@@ -27,6 +27,16 @@ class PokladnaTest {
     }
 
     @Test
+    fun `subjekt bez karet`() {
+        val s = pokladna.pridatSubjekt("Trafika", "CZ1234567890", 3, "T")
+        assertEquals(true, pokladna.subjekt(s)!!.bereKarty) // výchozí: bere karty
+        pokladna.upravitSubjekt(s, "Trafika", "CZ1234567890", 3, "T", null, false, Dph.VYCHOZI_SAZBY, bereKarty = false)
+        assertEquals(false, pokladna.subjekt(s)!!.bereKarty)
+        val n = pokladna.pridatSubjekt("Stánek", "CZ1234567890", 4, "S", bereKarty = false)
+        assertEquals(false, pokladna.subjekt(n)!!.bereKarty)
+    }
+
+    @Test
     fun `kazdy subjekt ma vlastni radu poradovych cisel`() {
         val a = pokladna.evidovat(holic, 25_000, ZpusobPlatby.HOTOVE)
         val b = pokladna.evidovat(holic, 30_000, ZpusobPlatby.KARTA)

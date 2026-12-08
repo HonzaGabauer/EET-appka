@@ -40,6 +40,7 @@ public class Pokladna(
         iban: String? = null,
         platceDph: Boolean = false,
         sazbyDph: List<Int> = Dph.VYCHOZI_SAZBY,
+        bereKarty: Boolean = true,
     ): Long {
         zkontrolovatSubjekt(dic, idJednotky, idPokl)
         val sazby = Dph.sazby(Dph.sazbyText(sazbyDph))
@@ -47,6 +48,7 @@ public class Pokladna(
             db.subjektQueries.vlozit(nazev, dic, idJednotky.toLong(), idPokl, null, null, iban?.let(Spayd::normalizovatIban), clock.millis())
             val id = db.subjektQueries.posledniId().executeAsOne()
             db.subjektQueries.nastavitDph(if (platceDph) 1 else 0, Dph.sazbyText(sazby), id)
+            db.subjektQueries.nastavitKarty(if (bereKarty) 1 else 0, id)
             id
         }
     }
@@ -60,12 +62,14 @@ public class Pokladna(
         iban: String?,
         platceDph: Boolean,
         sazbyDph: List<Int>,
+        bereKarty: Boolean = true,
     ) {
         zkontrolovatSubjekt(dic, idJednotky, idPokl)
         val sazby = Dph.sazby(Dph.sazbyText(sazbyDph))
         db.transaction {
             db.subjektQueries.upravit(nazev, dic, idJednotky.toLong(), idPokl, iban?.let(Spayd::normalizovatIban), id)
             db.subjektQueries.nastavitDph(if (platceDph) 1 else 0, Dph.sazbyText(sazby), id)
+            db.subjektQueries.nastavitKarty(if (bereKarty) 1 else 0, id)
         }
     }
 

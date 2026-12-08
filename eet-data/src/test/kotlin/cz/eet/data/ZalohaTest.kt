@@ -140,6 +140,7 @@ class ZalohaTest {
         assertEquals(false, s.platceDph)
         assertEquals(Dph.VYCHOZI_SAZBY, s.sazbyDph)
         assertEquals("7", s.dalsiPoradCis)
+        assertEquals(true, s.bereKarty) // stávající subjekty karty dál nabízejí
     }
 
     @Test

@@ -62,6 +62,7 @@ import cz.eet.data.Dph
 import cz.eet.data.Spayd
 import cz.eet.data.StavFronty
 import cz.eet.data.ZpusobPlatby
+import cz.eet.data.bereKarty
 import cz.eet.data.dalsiPoradCis
 import cz.eet.data.platceDph
 import cz.eet.data.sazbyDph
@@ -109,9 +110,13 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
     val casti = rozpis + listOfNotNull(vstup.halere?.takeIf { it > 0 }?.let { CastDph(sazba, it) })
     val celkem = if (vicSazeb) casti.sumOf { it.castka } else vstup.halere ?: 0
 
+    // Subjekt bez platebního terminálu: „Karta“ se nenabízí (zvolená karta z jiného subjektu → hotově).
+    val zpusoby = if (s.bereKarty) ZPUSOBY else ZPUSOBY.filter { it.first != ZpusobPlatby.KARTA }
+    val zpusobTed = zpusob.takeIf { z -> zpusoby.any { it.first == z } } ?: ZpusobPlatby.HOTOVE
+
     fun evidovat() {
         if (celkem <= 0) return
-        vm.evidovat(celkem, zpusob, if (vicSazeb) casti else emptyList())
+        vm.evidovat(celkem, zpusobTed, if (vicSazeb) casti else emptyList())
         text = ""
         rozpisText = ""
     }
@@ -229,17 +234,17 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
         }
         Spacer(Modifier.height(if (kompakt) 6.dp else if (vicSazeb) 8.dp else 12.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            ZPUSOBY.forEachIndexed { i, (z, popis) ->
+            zpusoby.forEachIndexed { i, (z, popis) ->
                 SegmentedButton(
-                    selected = zpusob == z,
+                    selected = zpusobTed == z,
                     onClick = { zpusob = z },
-                    shape = SegmentedButtonDefaults.itemShape(i, ZPUSOBY.size),
+                    shape = SegmentedButtonDefaults.itemShape(i, zpusoby.size),
                 ) { Text(popis) }
             }
         }
         Spacer(Modifier.height(mezera))
         Button(
-            onClick = { if (zpusob == ZpusobPlatby.QR) potvrditQr = true else evidovat() },
+            onClick = { if (zpusobTed == ZpusobPlatby.QR) potvrditQr = true else evidovat() },
             enabled = celkem > 0 && !odesilani,
             modifier = Modifier.fillMaxWidth().height(if (kompakt) 48.dp else 56.dp),
         ) {

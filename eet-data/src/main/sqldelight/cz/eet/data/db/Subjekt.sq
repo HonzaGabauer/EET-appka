@@ -18,7 +18,9 @@ CREATE TABLE subjekt (
     -- 1 = plátce DPH: tržby se ukládají s rozpisem podle sazeb (do EET se DPH neposílá).
     platce_dph INTEGER NOT NULL DEFAULT 0,
     -- Sazby DPH v %, oddělené čárkou, první je výchozí (např. „21, 12“). Null = výchozí sazby appky.
-    sazby_dph TEXT
+    sazby_dph TEXT,
+    -- 0 = subjekt nebere platební karty: pokladna nenabízí „Karta“.
+    bere_karty INTEGER NOT NULL DEFAULT 1
 );
 
 vlozit:
@@ -41,6 +43,9 @@ WHERE id = ?;
 
 nastavitDph:
 UPDATE subjekt SET platce_dph = ?, sazby_dph = ? WHERE id = ?;
+
+nastavitKarty:
+UPDATE subjekt SET bere_karty = ? WHERE id = ?;
 
 nastavitCertifikat:
 UPDATE subjekt SET cert_alias = ?, cert_platnost_do = ? WHERE id = ?;

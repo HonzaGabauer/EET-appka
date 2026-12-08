@@ -1,0 +1,2 @@
+-- Verze 3 → 4: subjekt, který nebere karty – pokladna pak nenabízí platbu kartou.
+ALTER TABLE subjekt ADD COLUMN bere_karty INTEGER NOT NULL DEFAULT 1;

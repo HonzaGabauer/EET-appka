@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.eet.core.EetEnvironment
 import cz.eet.data.VysledekOvereni
 import cz.eet.data.sazbyDph
+import cz.eet.data.bereKarty
 import cz.eet.data.platceDph
 import cz.eet.data.Dph
 import androidx.compose.ui.Alignment
@@ -73,6 +74,7 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     var pokladna by rememberSaveable { mutableStateOf(s?.id_pokl ?: "1") }
     var iban by rememberSaveable { mutableStateOf(s?.iban ?: "") }
     var platceDph by rememberSaveable { mutableStateOf(s?.platceDph ?: false) }
+    var bereKarty by rememberSaveable { mutableStateOf(s?.bereKarty ?: true) }
     var sazbyDph by rememberSaveable { mutableStateOf(Dph.sazbyText(s?.sazbyDph ?: Dph.VYCHOZI_SAZBY)) }
     var chyba by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -94,7 +96,7 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     fun ulozit(potom: (Long) -> Unit = {}) {
         focus.clearFocus()
         scope.launch {
-            val (nove, err) = vm.ulozitSubjekt(id, nazev, dic, jednotka, pokladna, iban, platceDph, sazbyDph)
+            val (nove, err) = vm.ulozitSubjekt(id, nazev, dic, jednotka, pokladna, iban, platceDph, sazbyDph, bereKarty)
             chyba = err
             if (nove != null) {
                 id = nove
@@ -139,6 +141,16 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Bere platební karty")
+                    Text(
+                        "Když ne, pokladna nenabízí platbu kartou.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = bereKarty, onCheckedChange = { bereKarty = it })
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("Plátce DPH")
