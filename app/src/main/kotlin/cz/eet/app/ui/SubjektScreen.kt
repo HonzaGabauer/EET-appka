@@ -143,7 +143,7 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    Text("Bere platební karty")
+                    Text("Přijímá platební karty")
                     Text(
                         "Když ne, pokladna nenabízí platbu kartou.",
                         style = MaterialTheme.typography.bodySmall,
