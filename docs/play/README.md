@@ -66,6 +66,16 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Tato aplikace není oficiální aplikací Finanční správy ČR. Používá veřejné rozhraní EET 2.0.
 > Aplikace je poskytována zdarma a bez záruky; za evidenci tržeb odpovídá podnikatel.
 
+**Poznámky k verzi 1.0.0 (max 500):**
+
+```
+<cs-CZ>
+První verze: evidence tržeb EET 2.0 (hotově, kartou, QR platba), rozpis podle sazeb DPH,
+přehled tržeb a export pro účetní, offline fronta s upozorněním na lhůtu 48 hodin,
+šifrovaná záloha. Zdarma, bez reklam, open source.
+</cs-CZ>
+```
+
 **Kategorie:** Firmy (Business) · **Štítky:** pokladna, účetnictví · **Kontakt:** e-mail vývojáře
 
 ## Obsah aplikace (App content) – doporučené odpovědi
