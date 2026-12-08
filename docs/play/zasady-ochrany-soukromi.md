@@ -44,4 +44,4 @@ odpovídá uživatel (doporučujeme zapnout zálohu).
 
 ## Kontakt
 
-Dotazy k ochraně údajů: [kontaktní e-mail]. Zdrojový kód aplikace je veřejný: [odkaz na repozitář].
+Dotazy k ochraně údajů: [kontaktní e-mail]. Zdrojový kód aplikace je veřejný: https://github.com/HonzaGabauer/EET-appka.

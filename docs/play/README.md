@@ -2,14 +2,13 @@
 
 ## Zbývající úkoly před vydáním
 
-- [ ] **GitHub:** založit veřejný repozitář a nahrát kód (GPL-3.0 vyžaduje dostupný zdrojový
-      kód). Před prvním pushem zkontrolovat identitu v commitech (`git log --format="%an <%ae>"`);
-      kdo nechce zveřejnit e-mail, nastaví GitHub *noreply* adresu a commity přepíše. Odkaz na
-      repozitář doplnit do zásad ochrany soukromí a do popisu v obchodě. Zásady jde zveřejnit
-      přes GitHub Pages (veřejná URL pro Play Console).
+- [x] **GitHub:** https://github.com/HonzaGabauer/EET-appka (veřejné, GPL-3.0). Commity mají
+      GitHub *noreply* e-mail (nastavený v `git config` tohoto repa). Zbývá: odkaz do popisu
+      v obchodě a zveřejnit zásady ochrany soukromí, např. přes GitHub Pages (veřejná URL pro
+      Play Console).
 - [ ] Účet vývojáře v Play Console (poplatek, ověření totožnosti).
 - [ ] Upload key + `keystore.properties` (postup níže).
-- [ ] Doplnit hranaté závorky v `zasady-ochrany-soukromi.md` (kontakt, datum, odkaz na repozitář)
+- [ ] Doplnit hranaté závorky v `zasady-ochrany-soukromi.md` (kontakt, datum)
       a zveřejnit.
 - [ ] OAuth klient pro Google Drive (README v kořeni repa) – pro debug i pro podpisový klíč Play;
       pak ověřit zálohu na Drive naostro.
@@ -38,7 +37,8 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 **Úplný popis (max 4000):**
 
 > EET pokladna je jednoduchá aplikace pro evidenci tržeb EET 2.0 pro drobné podnikatele.
-> Je zdarma, bez reklam a bez registrace. Zdrojový kód je otevřený (licence GPL-3.0).
+> Je zdarma, bez reklam a bez registrace. Zdrojový kód je otevřený (licence GPL-3.0):
+> https://github.com/HonzaGabauer/EET-appka
 >
 > Jak to funguje: zadáte částku, vyberete Hotově, Karta nebo QR a stisknete Evidovat tržbu.
 > Hned vidíte, jestli byla tržba odeslána. Bez internetu se tržba uloží a aplikace ji pošle
