@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,11 +65,13 @@ import cz.eet.data.ZpusobPlatby
 import cz.eet.data.dalsiPoradCis
 import cz.eet.data.platceDph
 import cz.eet.data.sazbyDph
+import cz.eet.data.db.Subjekt
+import java.time.LocalDate
 
 private val ZPUSOBY = listOf(ZpusobPlatby.HOTOVE to "Hotově", ZpusobPlatby.KARTA to "Karta", ZpusobPlatby.QR to "QR")
 
 @Composable
-fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?) -> Unit) {
+fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?) -> Unit, otevritTrzby: (LocalDate) -> Unit) {
     val subjekty by vm.subjekty.collectAsStateWithLifecycle()
     val subjekt by vm.subjekt.collectAsStateWithLifecycle()
     val fronta by vm.stavFronty.collectAsStateWithLifecycle()
@@ -121,17 +124,41 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
 
     // Výška klávesnice podle obrazovky: nad klávesnicí má zbýt ~210 dp na plnou kartu výsledku.
     // Když ani se 40dp klávesami nezbude, přepne se obrazovka do kompaktní podoby (malý telefon).
+    // Upozornění podle závažnosti; na pokladně je místo jen pro jedno (zbytek po vyřešení).
+    val hlaseni = hlaseniPokladny(s, fronta, otevritSubjekt, otevritTrzby)
+
     BoxWithConstraints(modifier.fillMaxSize()) {
-    val ostatni = if (vicSazeb) 290.dp else 222.dp // subjekt, řádky pod klávesnicí, tlačítko, mezery
-    val klavesa = ((maxHeight - ostatni - 210.dp) / 4).coerceIn(40.dp, 60.dp)
+    // subjekt, řádky pod klávesnicí, tlačítko, mezery (+ pruh s upozorněním, ~2 řádky)
+    // Na malém displeji je pruh jednořádkový s krátkým textem, aby zbylo místo na částku.
+    val malyDisplej = maxHeight < 560.dp
+    val pruh = when {
+        hlaseni.isEmpty() -> 0.dp
+        malyDisplej -> 44.dp
+        else -> 84.dp
+    }
+    val ostatni = (if (vicSazeb) 290.dp else 222.dp) + pruh
+    // S pruhem na malém displeji smí být klávesy nižší, jinak by nezbylo místo na částku.
+    val klavesa = ((maxHeight - ostatni - 210.dp) / 4).coerceIn(if (malyDisplej && pruh > 0.dp) 32.dp else 40.dp, 60.dp)
     val kompakt = maxHeight - ostatni - klavesa * 4 < 210.dp
     val mezera = if (kompakt) 6.dp else 12.dp
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         VyberSubjektu(subjekty.map { it.id to it.nazev }, s.id, s.nazev, vm::vybratSubjekt)
-        if (s.cert_alias == null) {
-            Upozorneni("Subjekt nemá certifikát – tržby se uloží, ale neodešlou.", Icons.Filled.Warning) { otevritSubjekt(s.id) }
-        }
-        FrontaBanner(fronta)
+        hlaseni.firstOrNull()?.let { h ->
+            val dalsi = if (hlaseni.size > 1) " (+${hlaseni.size - 1} další)" else ""
+            Upozorneni(
+                (if (malyDisplej) h.kratce else h.text) + dalsi,
+                if (h.chyba) Icons.Filled.Error else Icons.Filled.Warning,
+                barva = if (h.chyba) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                onClick = h.akce,
+                jedenRadek = malyDisplej,
+            )
+        } ?: if (fronta.cekajicich > 0) {
+            Text(
+                "Čeká na odeslání: ${fronta.cekajicich}",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        } else Unit
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val v = vysledek
@@ -275,25 +302,41 @@ private fun VyberSubjektu(seznam: List<Pair<Long, String>>, vybrany: Long, nazev
     }
 }
 
-@Composable
-private fun FrontaBanner(f: StavFronty) {
-    when {
-        f.lhutaPrekrocena -> Upozorneni(
-            "${f.cekajicich} tržeb čeká přes 48 hodin – uplynula lhůta pro dodatečné odeslání. Zkontrolujte připojení.",
-            Icons.Filled.Error,
-            barva = MaterialTheme.colorScheme.errorContainer,
+private class Hlaseni(val text: String, val kratce: String, val chyba: Boolean, val akce: (() -> Unit)?)
+
+/** Upozornění pro pokladnu, nejzávažnější první. */
+private fun hlaseniPokladny(
+    s: Subjekt,
+    f: StavFronty,
+    otevritSubjekt: (Long?) -> Unit,
+    otevritTrzby: (LocalDate) -> Unit,
+): List<Hlaseni> {
+    val dnuCert = if (s.cert_alias != null) AppViewModel.dnuDoKonce(s.cert_platnost_do) else null
+    return listOfNotNull(
+        Hlaseni("Certifikát vypršel – tržby se neodešlou. Nahrajte nový (zdarma v DIS+).", "Certifikát vypršel!", true) { otevritSubjekt(s.id) }
+            .takeIf { dnuCert != null && dnuCert < 0 },
+        // Odmítnuté tržby se samy neopraví – klepnutím na přehled tržeb toho dne.
+        Hlaseni(
+            "Finanční správa odmítla tržby: ${f.odmitnutych}. Klepněte, opravte a odešlete znovu.",
+            "Odmítnuté tržby: ${f.odmitnutych}", true,
+        ) {
+            f.odmitnutaOd?.let(otevritTrzby)
+        }.takeIf { f.odmitnutych > 0 },
+        Hlaseni(
+            "Neodeslané tržby: ${f.cekajicich}. Uplynula lhůta 48 hodin – zkontrolujte připojení.",
+            "Neodeslané přes 48 h: ${f.cekajicich}", true, null,
         )
-        f.varovat -> Upozorneni(
-            "${f.cekajicich} tržeb čeká na odeslání přes 24 hodin. Lhůta je 48 hodin – připojte telefon k internetu.",
-            Icons.Filled.Warning,
-            barva = MaterialTheme.colorScheme.errorContainer,
+            .takeIf { f.lhutaPrekrocena },
+        Hlaseni(
+            "Neodeslané tržby: ${f.cekajicich}, nejstarší přes 24 hodin. Připojte telefon k internetu.",
+            "Neodeslané přes 24 h: ${f.cekajicich}", true, null,
         )
-        f.cekajicich > 0 -> Text(
-            "Čeká na odeslání: ${f.cekajicich}",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-    }
+            .takeIf { f.varovat && !f.lhutaPrekrocena },
+        Hlaseni("Subjekt nemá certifikát – tržby se uloží, ale neodešlou.", "Chybí certifikát", false) { otevritSubjekt(s.id) }
+            .takeIf { s.cert_alias == null },
+        Hlaseni("Certifikát vyprší za $dnuCert dní. Nový získáte zdarma v DIS+.", "Certifikát vyprší za $dnuCert dní", false) { otevritSubjekt(s.id) }
+            .takeIf { dnuCert != null && dnuCert in 0..30 },
+    )
 }
 
 @Composable
@@ -302,6 +345,7 @@ fun Upozorneni(
     ikona: androidx.compose.ui.graphics.vector.ImageVector,
     barva: Color = MaterialTheme.colorScheme.secondaryContainer,
     onClick: (() -> Unit)? = null,
+    jedenRadek: Boolean = false,
 ) {
     Surface(
         color = barva,
@@ -310,10 +354,15 @@ fun Upozorneni(
         onClick = onClick ?: {},
         enabled = onClick != null,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(ikona, null)
+        Row(Modifier.padding(if (jedenRadek) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ikona, null, modifier = if (jedenRadek) Modifier.size(20.dp) else Modifier)
             Spacer(Modifier.size(12.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (jedenRadek) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -403,7 +452,8 @@ private fun Klavesnice(vyska: androidx.compose.ui.unit.Dp, mezera: androidx.comp
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.Backspace, "Smazat") }
                         }
                     } else {
-                        FilledTonalButton(onClick = { stisk(c) }, modifier = m, shape = MaterialTheme.shapes.medium) {
+                        // Bez vnitřního okraje – i na nízké klávese (32 dp) se číslice vejde celá.
+                        FilledTonalButton(onClick = { stisk(c) }, modifier = m, shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(0.dp)) {
                             Text(c.toString(), fontSize = 24.sp)
                         }
                     }

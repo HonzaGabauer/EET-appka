@@ -51,6 +51,17 @@ se upload klíčem z `keystore.properties` (vzor `keystore.properties.example`, 
 `.gitignore`). Bez něj se podepíše debug klíčem, takže jde jen vyzkoušet. Texty do obchodu, grafika,
 zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/play/README.md), včetně seznamu zbývajících úkolů (GitHub, Play Console, OAuth…).
 
+### Upozornění na neodeslané tržby
+
+- **Na Pokladně** pruh s nejzávažnějším problémem: vypršelý certifikát, tržby odmítnuté
+  Finanční správou (klepnutím na přehled tržeb), neodeslané přes 48 h / 24 h, chybějící nebo
+  brzy vypršující certifikát. Na malém displeji jednořádkový.
+- **Notifikace v telefonu**, i když je appka zavřená: hodinová kontrola (WorkManager, bez
+  podmínky sítě – právě bez internetu hrozí lhůta) upozorní na tržby čekající přes 24 h a 48 h,
+  na odmítnuté tržby a na certifikát 30 a 7 dní před vypršením a po něm. Každý problém jen
+  jednou; po otevření appky notifikace zmizí. Na Androidu 13+ si appka o oprávnění řekne po
+  přidání prvního subjektu; vypnuté notifikace ukazuje Nastavení.
+
 ### DPH, export, QR platba a záloha
 
 - **DPH** (subjekt → Plátce DPH): do EET 2.0 se DPH neposílá – zpráva zná jen celkovou částku.

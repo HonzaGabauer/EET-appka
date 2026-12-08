@@ -136,6 +136,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun dnes() { _den.value = Pokladna.den(Instant.now()) }
     fun filtrovat(subjektId: Long?) { _filtr.value = subjektId }
 
+    fun notifikacePovoleny(): Boolean = g.notifikace.povoleno()
+
+    /** Zapamatuje si, že o oprávnění už žádal (vrací, jestli už žádal dřív). */
+    fun notifikaceVyzadany(): Boolean = g.nastaveni.notifikaceVyzadany.also { g.nastaveni.notifikaceVyzadany = true }
+
+    /** Přehled tržeb na daném dni pro všechny subjekty (z upozornění na odmítnutou tržbu). */
+    fun zobrazitDen(d: LocalDate) {
+        _den.value = minOf(d, Pokladna.den(Instant.now()))
+        _filtr.value = null
+    }
+
     private val _hlaska = MutableStateFlow<String?>(null)
     /** Krátká zpráva pro snackbar. */
     val hlaska: StateFlow<String?> = _hlaska.asStateFlow()

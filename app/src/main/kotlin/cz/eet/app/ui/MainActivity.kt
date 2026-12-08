@@ -1,6 +1,11 @@
 package cz.eet.app.ui
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -39,14 +44,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.eet.app.Notifikace
 import cz.eet.app.Vzhled
+import cz.eet.app.graph
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    /** Kam appku otevřít z notifikace (zpracuje se jednou, pak null). */
+    private var cil by mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) cil = intent
         setContent {
             val vzhled by vm.vzhled.collectAsStateWithLifecycle()
             val tmavy = when (vzhled) {
@@ -63,8 +76,21 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            EetTheme(tmavy) { Aplikace(vm) }
+            EetTheme(tmavy) { Aplikace(vm, cil) { cil = null } }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        cil = intent
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Appka je otevřená a problémy ukazuje sama – notifikace smazat, stav vzít jako známý.
+        val g = graph
+        g.scope.launch { g.notifikace.zkontrolovat(upozornit = false) }
     }
 }
 
@@ -83,10 +109,37 @@ fun EetTheme(tmavy: Boolean, content: @Composable () -> Unit) {
 private enum class Zalozka(val popis: String) { POKLADNA("Pokladna"), TRZBY("Tržby"), NASTAVENI("Nastavení") }
 
 @Composable
-private fun Aplikace(vm: AppViewModel) {
+private fun Aplikace(vm: AppViewModel, cil: Intent?, cilHotovo: () -> Unit) {
     var zalozka by rememberSaveable { mutableStateOf(Zalozka.POKLADNA) }
     /** Otevřený editor subjektu: null = zavřený, 0 = nový, jinak id. */
     var editor by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    // Otevření z notifikace: odmítnutá tržba → Tržby na jejím dni, certifikát → subjekt.
+    LaunchedEffect(cil) {
+        val i = cil ?: return@LaunchedEffect
+        when (i.getStringExtra(Notifikace.EXTRA_CIL)) {
+            Notifikace.Cil.TRZBY.name -> {
+                i.getStringExtra(Notifikace.EXTRA_DEN)?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let(vm::zobrazitDen) }
+                editor = null
+                zalozka = Zalozka.TRZBY
+            }
+            Notifikace.Cil.SUBJEKT.name -> editor = i.getLongExtra(Notifikace.EXTRA_SUBJEKT, 0L).takeIf { it > 0 }
+            Notifikace.Cil.POKLADNA.name -> {
+                editor = null
+                zalozka = Zalozka.POKLADNA
+            }
+        }
+        cilHotovo()
+    }
+
+    // Android 13+: o notifikace požádat jednou, až má appka první subjekt (dává to smysl v kontextu).
+    val subjekty by vm.subjekty.collectAsStateWithLifecycle()
+    val zadost = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(subjekty.isNotEmpty()) {
+        if (subjekty.isNotEmpty() && Build.VERSION.SDK_INT >= 33 && !vm.notifikacePovoleny() && !vm.notifikaceVyzadany()) {
+            zadost.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val fronta by vm.stavFronty.collectAsStateWithLifecycle()
     val hlaska by vm.hlaska.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -140,7 +193,14 @@ private fun Aplikace(vm: AppViewModel) {
         val stavyZalozek = rememberSaveableStateHolder()
         stavyZalozek.SaveableStateProvider(zalozka.name) {
             when (zalozka) {
-                Zalozka.POKLADNA -> PokladnaScreen(vm, m, otevritSubjekt = { editor = it ?: 0L })
+                Zalozka.POKLADNA -> PokladnaScreen(
+                    vm, m,
+                    otevritSubjekt = { editor = it ?: 0L },
+                    otevritTrzby = { d ->
+                        vm.zobrazitDen(d)
+                        zalozka = Zalozka.TRZBY
+                    },
+                )
                 Zalozka.TRZBY -> TrzbyScreen(vm, m)
                 Zalozka.NASTAVENI -> NastaveniScreen(vm, zvm, m, otevritSubjekt = { editor = it ?: 0L })
             }

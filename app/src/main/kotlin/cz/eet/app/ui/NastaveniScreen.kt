@@ -23,6 +23,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -71,6 +78,32 @@ fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, 
             modifier = Modifier.padding(vertical = 4.dp),
         )
         if (fronta.cekajicich > 0) OutlinedButton(onClick = vm::odeslatFrontuTed) { Text("Odeslat teď") }
+        // Stav se přečte znovu po návratu ze systémového nastavení.
+        var povoleno by remember { mutableStateOf(vm.notifikacePovoleny()) }
+        LifecycleResumeEffect(Unit) {
+            povoleno = vm.notifikacePovoleny()
+            onPauseOrDispose {}
+        }
+        val kontext = LocalContext.current
+        if (povoleno) {
+            Text(
+                "Upozornění v telefonu jsou zapnutá: tržby neodeslané přes 24 hodin, odmítnuté tržby, vypršení certifikátu.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        } else {
+            Text(
+                "Upozornění v telefonu jsou vypnutá – o neodeslané nebo odmítnuté tržbě se dozvíte, jen když appku otevřete.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            OutlinedButton(onClick = {
+                kontext.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, kontext.packageName),
+                )
+            }) { Text("Zapnout upozornění") }
+        }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
         ExportSekce(zvm, subjekty)

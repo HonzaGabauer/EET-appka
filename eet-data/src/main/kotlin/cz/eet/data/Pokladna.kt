@@ -198,7 +198,10 @@ public class Pokladna(
 
     private fun stav(pocet: Long, nejstarsi: Long?, pristiPokus: Long?): StavFronty {
         val ceka = nejstarsi?.let { Duration.ofMillis(clock.millis() - it) }
+        val odmitnute = db.trzbaQueries.odmitnute().executeAsOne()
         return StavFronty(
+            odmitnutych = odmitnute.pocet,
+            odmitnutaOd = odmitnute.nejstarsiDen?.let { LocalDate.parse(it) },
             cekajicich = pocet,
             nejstarsiMs = nejstarsi,
             varovat = ceka != null && ceka >= VAROVANI_PO,

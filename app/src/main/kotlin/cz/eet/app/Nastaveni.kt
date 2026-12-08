@@ -31,6 +31,11 @@ class Nastaveni(context: Context) {
         _subjekt.value = id
     }
 
+    /** O oprávnění k notifikacím (Android 13+) appka žádá jen jednou, pak jde zapnout v Nastavení. */
+    var notifikaceVyzadany: Boolean
+        get() = prefs.getBoolean("notifikaceVyzadany", false)
+        set(v) = prefs.edit { putBoolean("notifikaceVyzadany", v) }
+
     private val _denniZaloha = MutableStateFlow(prefs.getBoolean("denniZaloha", false))
     /** Denní automatická záloha na Google Drive. */
     val denniZaloha: StateFlow<Boolean> = _denniZaloha.asStateFlow()

@@ -23,6 +23,7 @@ class EetApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        graph.notifikace.vytvoritKanal()
         graph.planovac.zajistitPeriodickou()
         graph.scope.launch { graph.planovac.naplanovat() }
     }
@@ -61,6 +62,7 @@ class AppGraph(context: Context) {
 
     val fronta = EetFronta(db, KtorEetTransport(http), certifikaty)
     val planovac = Planovac(context, pokladna)
+    val notifikace = Notifikace(context, pokladna)
 
     /** Drive API má delší přenosy než EET. */
     private val httpDrive = HttpClient(OkHttp) {

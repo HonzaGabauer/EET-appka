@@ -35,6 +35,10 @@ public data class StavFronty(
     val lhutaPrekrocena: Boolean,
     /** Kdy je na řadě nejbližší pokus (epoch ms) – pro naplánování workeru; null = nic nečeká. */
     val pristiPokusMs: Long? = null,
+    /** Tržby odmítnuté Finanční správou (stav CHYBA) – čekají na zásah uživatele. */
+    val odmitnutych: Long = 0,
+    /** Den nejstarší odmítnuté tržby – kam přehled tržeb otevřít. */
+    val odmitnutaOd: java.time.LocalDate? = null,
 )
 
 /** Výsledek „Otestovat nastavení“. [prostredi] null = zpráva se ani neodeslala. */

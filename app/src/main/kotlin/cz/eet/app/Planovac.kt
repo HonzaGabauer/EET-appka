@@ -19,6 +19,18 @@ class EetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         val g = applicationContext.graph
         g.fronta.zpracovat()
         g.planovac.naplanovat(zWorkeru = true)
+        g.notifikace.zkontrolovat() // tržba z fronty mohla být odmítnuta
+        return Result.success()
+    }
+}
+
+/**
+ * Hodinová kontrola bez podmínky sítě: právě bez internetu tržby čekají a hrozí lhůta 48 h,
+ * takže upozornění nesmí záviset na spojení. Kontroluje i platnost certifikátů.
+ */
+class KontrolaWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        applicationContext.graph.notifikace.zkontrolovat()
         return Result.success()
     }
 }
@@ -33,6 +45,11 @@ class Planovac(context: Context, private val pokladna: Pokladna) {
             "eet-fronta-periodicky",
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<EetWorker>(15, TimeUnit.MINUTES).setConstraints(sit).build(),
+        )
+        wm.enqueueUniquePeriodicWork(
+            "eet-kontrola",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<KontrolaWorker>(1, TimeUnit.HOURS).build(),
         )
     }
 

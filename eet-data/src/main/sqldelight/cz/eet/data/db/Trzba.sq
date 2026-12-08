@@ -97,6 +97,10 @@ SELECT count(*) FROM trzba WHERE stav = 'CEKA';
 nejstarsiCekajici:
 SELECT min(dat_trzby_ms) AS nejstarsi, min(pristi_pokus_ms) AS pristiPokus FROM trzba WHERE stav = 'CEKA';
 
+-- Tržby odmítnuté Finanční správou (CHYBA) – musí je vyřešit uživatel.
+odmitnute:
+SELECT count(*) AS pocet, min(den) AS nejstarsiDen FROM trzba WHERE stav = 'CHYBA';
+
 dne:
 SELECT * FROM trzba
 WHERE den = :den AND (:subjektId IS NULL OR subjekt_id = :subjektId)

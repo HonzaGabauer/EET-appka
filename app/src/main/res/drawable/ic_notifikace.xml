@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Malá ikona notifikace: účtenka z ikony appky (jednobarevná, výřez kolem motivu). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <group android:translateX="-26" android:translateY="-24">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M36,28h36v48l-4.5,-3 -4.5,3 -4.5,-3 -4.5,3 -4.5,-3 -4.5,3 -4.5,-3 -4.5,3zM42,36v3h24v-3zM42,44v3h24v-3zM42,52v3h14v-3z" />
+    </group>
+</vector>

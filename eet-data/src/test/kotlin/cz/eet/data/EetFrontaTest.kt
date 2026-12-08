@@ -148,10 +148,13 @@ class EetFrontaTest {
         clock.posun(Duration.ofHours(2))
         assertEquals(SouhrnFronty(0, 0, 0, 0), f.zpracovat()) // chyby se samy neopakují
         assertEquals(0L, pokladna.stavFronty().cekajicich) // CHYBA se nepočítá mezi čekající
+        assertEquals(1L, pokladna.stavFronty().odmitnutych) // ale hlásí se jako odmítnutá
+        assertEquals(Pokladna.den(java.time.Instant.ofEpochMilli(po.dat_trzby_ms)), pokladna.stavFronty().odmitnutaOd)
 
         assertTrue(pokladna.znovuOdeslat(t.id))
         assertEquals(SouhrnFronty(1, 0, 0, 0), f.zpracovat())
         assertContains(brana.odeslane[1].second.xml, "prvni_zaslani=\"false\"")
+        assertEquals(0L, pokladna.stavFronty().odmitnutych)
     }
 
     @Test
