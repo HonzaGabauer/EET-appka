@@ -131,8 +131,8 @@ fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, 
             "EET pokladna ${BuildConfigInfo.verze}\nZdarma, bez reklam, open source (GPL-3.0). " +
                 "Data zůstávají v telefonu; ven jdou jen na Finanční správu a do šifrované zálohy na Google Drive, pokud ji zapnete.\n" +
                 "Není to oficiální aplikace Finanční správy; tržby posílá na její veřejné rozhraní EET 2.0.\n" +
-                "Aplikace je poskytována bez záruky. Za evidenci tržeb odpovídá podnikatel – " +
-                "kontrolujte, že se tržby odeslaly, a nepřehlížejte upozornění aplikace.",
+                "Aplikaci pečlivě testujeme a dál se o ni staráme. Za evidenci tržeb ze zákona odpovídá podnikatel, " +
+                "proto aplikace upozorní na každou tržbu, která se neodeslala. Podmínky užití: licence GPL-3.0.",
             style = MaterialTheme.typography.bodySmall,
         )
         val odkazy = LocalUriHandler.current

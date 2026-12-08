@@ -64,7 +64,8 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Ověření nastavení: tlačítko „Otestovat nastavení“ pošle ověřovací zprávu, která se neeviduje.
 >
 > Tato aplikace není oficiální aplikací Finanční správy ČR. Používá veřejné rozhraní EET 2.0.
-> Aplikace je poskytována zdarma a bez záruky; za evidenci tržeb odpovídá podnikatel.
+> Za evidenci tržeb ze zákona odpovídá podnikatel – aplikace vás proto upozorní na každou
+> tržbu, která se neodeslala.
 
 **Poznámky k verzi 1.0.0 (max 500):**
 
