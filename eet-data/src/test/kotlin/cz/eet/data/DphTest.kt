@@ -71,6 +71,31 @@ class DphTest {
     }
 
     @Test
+    fun `denni souhrn DPH po sazbach vcetne storna`() {
+        val clock = TestClock(java.time.Instant.parse("2027-02-01T11:00:00Z"))
+        val p = Pokladna(novaDb(), clock)
+        val hospoda = p.pridatSubjekt("Hospoda", "CZ1234567890", 1, "BAR", platceDph = true, sazbyDph = listOf(12, 21))
+        p.evidovat(hospoda, 46_000, ZpusobPlatby.KARTA, listOf(CastDph(12, 34_000), CastDph(21, 12_000)))
+        p.evidovat(hospoda, 34_000, ZpusobPlatby.HOTOVE) // výchozí 12 %
+        val storno = p.evidovat(hospoda, 12_100, ZpusobPlatby.HOTOVE, listOf(CastDph(21, 12_100)))
+        p.stornovat(storno.id)
+        val neplatce = p.pridatSubjekt("Kadeřnictví", "CZ00000019", 2, "A")
+        p.evidovat(neplatce, 50_000, ZpusobPlatby.HOTOVE)
+
+        val souhrn = Dph.souhrn(p.trzbyDne(LocalDate.of(2027, 2, 1)))
+        // Storno 121 Kč se odečte, neplátce se nezapočte; sazby od nejvyšší.
+        assertEquals(
+            listOf(SouhrnSazby(21, 12_000, 9_917, 2_083), SouhrnSazby(12, 68_000, 60_714, 7_286)),
+            souhrn,
+        )
+        // Daň po dokladech se může lišit od daně ze součtu: 3 × 1 Kč při 21 % = 3 × 0,17, ne 0,52.
+        val s2 = p.pridatSubjekt("Stánek", "CZ1234567890", 3, "S", platceDph = true, sazbyDph = listOf(21))
+        repeat(3) { p.evidovat(s2, 100, ZpusobPlatby.HOTOVE) }
+        assertEquals(listOf(SouhrnSazby(21, 300, 249, 51)), Dph.souhrn(p.trzbyDne(LocalDate.of(2027, 2, 1), s2)))
+        assertEquals(emptyList(), Dph.souhrn(p.trzbyDne(LocalDate.of(2027, 2, 1), neplatce)))
+    }
+
+    @Test
     fun `CSV ma sloupce zakladu a DPH po sazbach`() {
         val clock = TestClock(java.time.Instant.parse("2027-02-01T11:00:00Z"))
         val p = Pokladna(novaDb(), clock)

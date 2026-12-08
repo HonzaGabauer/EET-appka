@@ -58,6 +58,8 @@ zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/pl
   „12, 21“ pro hospodu). S jednou sazbou se nic nemění; s více sazbami jde na pokladně účet
   rozepsat: částka → sazba → „Přidat“ → další částka → „Evidovat“. Storno nese zrcadlový
   rozpis. Daň se počítá z ceny včetně DPH (cena × sazba / (100 + sazba), na haléře).
+  Přehled tržeb ukazuje pod denními součty souhrn po sazbách (cena, základ, DPH); daň se sčítá
+  po tržbách, takže sedí se součtem řádků exportu.
 - **Export CSV** (Nastavení → Export pro účetní): subjekt + období; UTF-8 s BOM, středník,
   desetinná čárka – otevře ho český Excel. Sdílí se přes systémové menu (e-mail, Drive…).
   U plátce DPH má sloupce „Základ X %“ a „DPH X %“ pro každou sazbu v období.

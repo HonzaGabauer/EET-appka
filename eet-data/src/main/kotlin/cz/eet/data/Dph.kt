@@ -17,6 +17,9 @@ public data class CastDph(val sazba: Int, val castka: Long) {
     val zaklad: Long get() = castka - dan
 }
 
+/** Součet za jednu sazbu: cena včetně DPH, základ a daň (v haléřích). */
+public data class SouhrnSazby(val sazba: Int, val castka: Long, val zaklad: Long, val dan: Long)
+
 public object Dph {
     /** Sazby nového subjektu (první je výchozí). Sazby se mění zákonem – jdou upravit u subjektu. */
     public val VYCHOZI_SAZBY: List<Int> = listOf(21, 12)
@@ -48,6 +51,17 @@ public object Dph {
     /** Sečte části se stejnou sazbou a vynechá nulové; pořadí podle prvního výskytu sazby. */
     public fun sloucit(casti: List<CastDph>): List<CastDph> =
         casti.groupBy { it.sazba }.map { (s, c) -> CastDph(s, c.sumOf { it.castka }) }.filter { it.castka != 0L }
+
+    /**
+     * Souhrn DPH za tržby (např. za den), sazby od nejvyšší. Daň a základ se sčítají po tržbách
+     * (každá tržba = doklad zaokrouhlený zvlášť), takže souhrn sedí se součtem řádků exportu.
+     * Storna se odečtou; tržby bez rozpisu (neplátce) se nezapočtou. Sazba s nulovou částkou se vynechá.
+     */
+    public fun souhrn(trzby: List<DbTrzba>): List<SouhrnSazby> =
+        trzby.flatMap { it.rozpisDph }.groupBy { it.sazba }
+            .map { (s, c) -> SouhrnSazby(s, c.sumOf { it.castka }, c.sumOf { it.zaklad }, c.sumOf { it.dan }) }
+            .filter { it.castka != 0L || it.dan != 0L }
+            .sortedByDescending { it.sazba }
 
     /** a / b zaokrouhlené na celé, polovina od nuly (b > 0). */
     internal fun zaokrouhlit(a: Long, b: Long): Long {

@@ -48,6 +48,8 @@ import cz.eet.data.StavTrzby
 import cz.eet.data.ZpusobPlatby
 import cz.eet.data.db.SouctyPoDnech
 import cz.eet.data.db.Trzba
+import cz.eet.data.Dph
+import cz.eet.data.SouhrnSazby
 import cz.eet.data.rozpisDph
 import cz.eet.data.stavTrzby
 import java.time.Instant
@@ -83,7 +85,7 @@ fun TrzbyScreen(vm: AppViewModel, modifier: Modifier) {
                 }
             }
         }
-        Soucty(soucty)
+        Soucty(soucty, Dph.souhrn(trzby))
         Spacer(Modifier.size(8.dp))
         if (trzby.isEmpty()) {
             Text("Žádné tržby.", modifier = Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
@@ -151,7 +153,7 @@ fun TrzbyScreen(vm: AppViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun Soucty(s: SouctyPoDnech?) {
+private fun Soucty(s: SouctyPoDnech?, dph: List<SouhrnSazby>) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -163,6 +165,21 @@ private fun Soucty(s: SouctyPoDnech?) {
                 SouctovaPolozka("Hotově", s?.hotove ?: 0)
                 SouctovaPolozka("Karta", s?.karta ?: 0)
                 SouctovaPolozka("QR", s?.qr ?: 0)
+            }
+            // U plátce DPH: rozpis dne podle sazeb (cena vč. DPH · základ · daň).
+            if (dph.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                dph.forEach { d ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${d.sazba} %", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${Format.kc(d.castka)} · základ ${Format.kc(d.zaklad)} · DPH ${Format.kc(d.dan)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        )
+                    }
+                }
             }
         }
     }
