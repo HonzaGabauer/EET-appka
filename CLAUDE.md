@@ -82,7 +82,8 @@ export, záloha). Spodní navigace: Pokladna / Tržby / Nastavení.
 3. Databáze + fronta.
 4. Android UI podle wireframů.
 5. Export, QR, záloha.
-6. Uzavřený test na Google Play (12 testerů, 14 dní) nejpozději **5. 1. 2027**.
+6. Vydání na Google Play (účet organizace – povinný test 12 testerů × 14 dní se nevztahuje;
+   krátký test s klienty) s rezervou před **1. 2. 2027**.
 
 ## Pravidla
 - Nikdy necommitovat certifikáty, hesla ani .p12 (patří do `.gitignore`).

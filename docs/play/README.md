@@ -5,14 +5,15 @@
 - [x] **GitHub:** https://github.com/HonzaGabauer/EET-appka (veřejné, GPL-3.0). Commity mají
       GitHub *noreply* e-mail (nastavený v `git config` tohoto repa). Odkaz je v popisu
       v obchodě i v appce (Nastavení → O aplikaci).
-- [ ] Účet vývojáře v Play Console (poplatek, ověření totožnosti).
+- [x] Účet vývojáře v Play Console – **organizace (s.r.o.)**, ne osobní účet.
 - [ ] Upload key + `keystore.properties` (postup níže).
 - [x] Zásady ochrany soukromí zveřejněné na https://gabauer.cz/soukromi.html (účinné od
       7. 12. 2026). Odkaz je v appce (Nastavení → O aplikaci); do Play Console patří tatáž URL.
 - [ ] OAuth klient pro Google Drive (README v kořeni repa) – pro debug i pro podpisový klíč Play;
       pak ověřit zálohu na Drive naostro.
 - [ ] Otestovat skutečný certifikát z DIS+ (zatím jen playground).
-- [ ] Uzavřený test (12 testerů, 14 dní) spustit nejpozději **5. 1. 2027**.
+- [ ] Krátký interní nebo uzavřený test s klienty kanceláře před vydáním (povinný test
+      12 testerů × 14 dní se na účet organizace nevztahuje). Vydat do produkce před 1. 2. 2027.
 
 Soubory v této složce:
 
@@ -92,9 +93,10 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 ## Postup: podpis, nahrání a uzavřený test
 
 1. **Účet vývojáře** na [play.google.com/console](https://play.google.com/console) (jednorázový
-   poplatek, ověření totožnosti). U osobních účtů založených po listopadu 2023 musí před
-   vydáním do produkce běžet **uzavřený test s alespoň 12 testery 14 dní v kuse**. Kvůli lhůtě
-   EET (1. 2. 2027) ho spustit nejpozději **5. 1. 2027**.
+   poplatek, ověření organizace). Povinný uzavřený test (12 testerů, 14 dní) platí jen pro
+   **osobní** účty založené po listopadu 2023; appka je vydaná na účtu organizace (s.r.o.),
+   takže ho nepotřebuje. Krátký test před vydáním je i tak rozumný. Kontrola aplikace Googlem
+   u nové appky může trvat i několik dní – vydat s rezervou před 1. 2. 2027.
 2. **`applicationId`** je `cz.gabauer.eetpokladna` (v `app/build.gradle.kts`). Po prvním nahrání
    už nejde změnit a váže se na něj OAuth klient pro Google Drive.
 3. **Upload key** (jednou; soubor ani hesla nikdy do repa – `certs/` je v `.gitignore`):
@@ -117,5 +119,5 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 7. **Testování → Uzavřené testování → Vytvořit track:** testery přidat seznamem e-mailů (nebo
    Google Skupinou), země Česko, nahrát AAB, poznámky k verzi, odeslat ke kontrole. Testerům
    poslat odkaz pro přihlášení k testu; musí se přihlásit a appku si nainstalovat z Play.
-   Do počtu 12 se počítají jen testeři, kteří zůstanou přihlášení celých 14 dní.
+   (Pro účet organizace stačí i *Interní testování* – bez kontroly Googlem, hned k dispozici.)
 8. Po 14 dnech: *Přehled → Požádat o přístup do produkce* (dotazník o průběhu testu).
