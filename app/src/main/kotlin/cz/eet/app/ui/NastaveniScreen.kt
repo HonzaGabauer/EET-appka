@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,8 +100,16 @@ fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, 
                 "Není to oficiální aplikace Finanční správy; tržby posílá na její veřejné rozhraní EET 2.0.",
             style = MaterialTheme.typography.bodySmall,
         )
+        val odkazy = LocalUriHandler.current
+        Row {
+            TextButton(onClick = { odkazy.openUri(ZASADY_URL) }) { Text("Ochrana soukromí") }
+            TextButton(onClick = { odkazy.openUri(REPO_URL) }) { Text("Zdrojový kód") }
+        }
     }
 }
+
+private const val ZASADY_URL = "https://gabauer.cz/soukromi.html"
+private const val REPO_URL = "https://github.com/HonzaGabauer/EET-appka"
 
 @Composable
 fun Nadpis(text: String) {

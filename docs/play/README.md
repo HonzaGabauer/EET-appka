@@ -3,13 +3,12 @@
 ## Zbývající úkoly před vydáním
 
 - [x] **GitHub:** https://github.com/HonzaGabauer/EET-appka (veřejné, GPL-3.0). Commity mají
-      GitHub *noreply* e-mail (nastavený v `git config` tohoto repa). Zbývá: odkaz do popisu
-      v obchodě a zveřejnit zásady ochrany soukromí, např. přes GitHub Pages (veřejná URL pro
-      Play Console).
+      GitHub *noreply* e-mail (nastavený v `git config` tohoto repa). Odkaz je v popisu
+      v obchodě i v appce (Nastavení → O aplikaci).
 - [ ] Účet vývojáře v Play Console (poplatek, ověření totožnosti).
 - [ ] Upload key + `keystore.properties` (postup níže).
-- [ ] Doplnit hranaté závorky v `zasady-ochrany-soukromi.md` (kontakt, datum)
-      a zveřejnit.
+- [x] Zásady ochrany soukromí zveřejněné na https://gabauer.cz/soukromi.html (účinné od
+      7. 12. 2026). Odkaz je v appce (Nastavení → O aplikaci); do Play Console patří tatáž URL.
 - [ ] OAuth klient pro Google Drive (README v kořeni repa) – pro debug i pro podpisový klíč Play;
       pak ověřit zálohu na Drive naostro.
 - [ ] Otestovat skutečný certifikát z DIS+ (zatím jen playground).
@@ -22,7 +21,6 @@ Soubory v této složce:
 | `ikona-512.png` | Ikona aplikace (512×512) |
 | `banner-1024x500.png` | Hlavní obrázek (feature graphic) |
 | `snimek-1..4.png` | Snímky z telefonu (1080×2160): Pokladna, Tržby, QR platba, Nastavení |
-| `zasady-ochrany-soukromi.md` | Zásady ochrany osobních údajů. Doplňte hranaté závorky a zveřejněte je na veřejné URL |
 | `Grafika.java` | Generátor ikony a banneru (`javac Grafika.java && java Grafika <výstupní složka>`) |
 
 Snímky jsou z testovacího prostředí (playground, smyšlený subjekt).
@@ -67,7 +65,7 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 
 Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 
-- **Zásady ochrany soukromí:** URL zveřejněného `zasady-ochrany-soukromi.md`.
+- **Zásady ochrany soukromí:** https://gabauer.cz/soukromi.html
 - **Reklamy:** neobsahuje.
 - **Přístup do aplikace:** všechny funkce bez omezení. Bez certifikátu se tržba neodešle; pro
   kontrolu Googlem stačí, že jde aplikaci otevřít a projít. Případně přiložte pokyny
