@@ -78,9 +78,9 @@ public object ZalohaFormat {
     public fun rozsifrovat(data: ByteArray, heslo: CharArray): ZalohaObsah {
         val inp = DataInputStream(data.inputStream())
         val hlavickaDelka = MAGIC.size + 4 + 4 + SUL + IV
-        if (data.size <= hlavickaDelka) throw ZalohaException("Soubor není záloha EET pokladny.")
+        if (data.size <= hlavickaDelka) throw ZalohaException("Soubor není záloha EET Appky.")
         val magic = ByteArray(MAGIC.size).also { inp.readFully(it) }
-        if (!magic.contentEquals(MAGIC)) throw ZalohaException("Soubor není záloha EET pokladny.")
+        if (!magic.contentEquals(MAGIC)) throw ZalohaException("Soubor není záloha EET Appky.")
         val verze = inp.readInt()
         if (verze != VERZE) throw ZalohaException("Zálohu vytvořila novější verze appky – appku aktualizujte.")
         val iterace = inp.readInt()

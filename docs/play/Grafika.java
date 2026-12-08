@@ -52,7 +52,7 @@ public class Grafika {
         g.setTransform(t);
         g.setColor(Color.WHITE);
         g.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 76));
-        g.drawString("EET pokladna", 470, 225);
+        g.drawString("EET Appka", 470, 225);
         g.setFont(new Font("Segoe UI", Font.PLAIN, 34));
         g.drawString("Evidence tržeb EET 2.0", 474, 290);
         g.setColor(new Color(0xF2D58A));

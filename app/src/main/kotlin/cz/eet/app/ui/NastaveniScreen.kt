@@ -128,7 +128,7 @@ fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, 
 
         Nadpis("O aplikaci")
         Text(
-            "EET pokladna ${BuildConfigInfo.verze}\nZdarma, bez reklam, open source (GPL-3.0). " +
+            "EET Appka ${BuildConfigInfo.verze}\nZdarma, bez reklam, open source (GPL-3.0). " +
                 "Data zůstávají v telefonu; ven jdou jen na Finanční správu a do šifrované zálohy na Google Drive, pokud ji zapnete.\n" +
                 "Není to oficiální aplikace Finanční správy; tržby posílá na její veřejné rozhraní EET 2.0.\n" +
                 "Aplikaci pečlivě testujeme a dál se o ni staráme. Za evidenci tržeb ze zákona odpovídá podnikatel, " +

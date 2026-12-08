@@ -28,14 +28,14 @@ Snímky jsou z testovacího prostředí (playground, smyšlený subjekt).
 
 ## Texty do obchodu (Hlavní záznam v obchodu, čeština)
 
-**Název (max 30):** EET pokladna
+**Název (max 30):** EET Appka
 
 **Krátký popis (max 80):**
 Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účtu.
 
 **Úplný popis (max 4000):**
 
-> EET pokladna je jednoduchá aplikace pro evidenci tržeb EET 2.0 pro drobné podnikatele.
+> EET Appka je jednoduchá aplikace pro evidenci tržeb EET 2.0 pro drobné podnikatele.
 > Je zdarma, bez reklam a bez registrace. Zdrojový kód je otevřený (licence GPL-3.0):
 > https://github.com/HonzaGabauer/EET-appka
 >
@@ -119,7 +119,7 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 3. **Upload key** (jednou; soubor ani hesla nikdy do repa – `certs/` je v `.gitignore`):
 
    ```powershell
-   keytool -genkeypair -v -keystore certs\upload-eet.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=EET pokladna"
+   keytool -genkeypair -v -keystore certs\upload-eet.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=EET Appka"
    ```
 
    Zkopírujte `keystore.properties.example` na `keystore.properties` a vyplňte hesla. Klíč a
@@ -128,7 +128,7 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 4. **Sestavení:** `.\gradlew.bat :app:bundleRelease` → `app\build\outputs\bundle\release\app-release.aab`.
    Bez `keystore.properties` se podepíše debug klíčem a Play soubor odmítne. Před každým dalším
    nahráním zvyšte `versionCode` (a `versionName`) v `app/build.gradle.kts`.
-5. **Play Console → Vytvořit aplikaci:** název „EET pokladna“, aplikace, zdarma. Vyplnit
+5. **Play Console → Vytvořit aplikaci:** název „EET Appka“, aplikace, zdarma. Vyplnit
    *Obsah aplikace* a *Hlavní záznam v obchodu* podle textů výše a nahrát grafiku z této složky.
 6. **Podepisování aplikací Google Play** (Play App Signing) nechat zapnuté. Pak v *Integrita
    aplikace* zkopírovat SHA-1 *klíče pro podepisování aplikací* a přidat ho jako druhého Android

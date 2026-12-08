@@ -1,4 +1,4 @@
-# EET appka
+# EET Appka
 
 Bezplatná open source aplikace pro evidenci tržeb EET 2.0 (licence [GPL-3.0](LICENSE)). Zadání a principy
 jsou v [CLAUDE.md](CLAUDE.md), specifikace Finanční správy v [docs/spec](docs/spec).
@@ -94,7 +94,7 @@ zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/pl
 
 Bez ní skončí přihlášení chybou „10: Caller not whitelisted to call Authorization APIs“.
 
-1. [Google Cloud Console](https://console.cloud.google.com/) → nový projekt (např. „EET pokladna“).
+1. [Google Cloud Console](https://console.cloud.google.com/) → nový projekt (např. „EET Appka“).
 2. *APIs & Services → Library* → zapnout **Google Drive API**.
 3. *Google Auth Platform → Branding / Audience*: typ **External**, název appky, kontaktní
    e-mail; *Data access*: scope `https://www.googleapis.com/auth/drive.appdata`. V režimu
