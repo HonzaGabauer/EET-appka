@@ -84,6 +84,14 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Za evidenci tržeb ze zákona odpovídá podnikatel – aplikace vás proto upozorní na každou
 > tržbu, která se neodeslala.
 
+**Poznámky k verzi 1.0.3 (max 500):**
+
+```
+<cs-CZ>
+Spolehlivější záloha a obnova: na Google Disku zůstává 7 posledních záloh, při obnově si vyberete kterou. Obnova vás upozorní, co by se smazalo, a nepustí vás dál, dokud nejsou odeslané všechny tržby. Opravy odesílání do EET a QR plateb.
+</cs-CZ>
+```
+
 **Poznámky k verzi 1.0.2 (max 500):**
 
 ```
