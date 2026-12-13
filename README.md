@@ -1,179 +1,126 @@
 # EET Appka
 
-Bezplatná open source aplikace pro evidenci tržeb EET 2.0 (licence [GPL-3.0](LICENSE)). Zadání a principy
-jsou v [CLAUDE.md](CLAUDE.md), specifikace Finanční správy v [docs/spec](docs/spec).
+Jednoduchá pokladna pro **evidenci tržeb EET 2.0** v telefonu s Androidem. Pro drobné
+podnikatele: zadáte částku, vyberete způsob platby a tržba odejde Finanční správě.
 
-## Moduly
+- **Zdarma navždy**, bez reklam, open source ([GPL-3.0](LICENSE)).
+- **Bez registrace a bez našeho serveru.** Data zůstávají v telefonu. Ven jdou jen tržby
+  na Finanční správu a záloha na váš Google Disk, pokud si ji zapnete.
+- Funguje i **bez internetu**: tržby počkají ve frontě a odešlou se samy.
+- Běží i na levném telefonu (Android 8 a novější).
 
-| Modul | Co obsahuje |
-| --- | --- |
-| `eet-core` | Sdílený JVM kód (Android i desktop): sestavení datové zprávy, exc-c14n kanonická podoba `soap:Body`, podpis XML-DSig ve WS-Security (RSA-SHA256, SHA-256, BinarySecurityToken), načtení `.p12`, parser odpovědi. Bez závislostí, jen `java.security`, `java.time`, `javax.xml.parsers`. |
-| `eet-data` | Sdílená databáze (SQLDelight, SQL kompatibilní se SQLite 3.18 z Androidu 8) a fronta odesílání: subjekty, tržby, pořadová čísla, storno, denní součty, opakování při -1 a výpadku sítě, lhůty 24/48 h. Odesílání přes Ktor (engine dodá platforma). |
-| `app` | Android appka (minSdk 26, Jetpack Compose, Material 3): Pokladna, Tržby, Nastavení, Subjekt a certifikát. Certifikáty šifrované klíčem z Android Keystore, fronta na pozadí přes WorkManager, HTTP přes Ktor + OkHttp. |
-| `eet-cli` | Konzolový spouštěč pro ruční test spojení: podepíše a pošle zprávu, vypíše odpověď. Jen JVM, Ktor s enginem z JDK. |
+EET 2.0 platí od 1. 1. 2027, povinná evidence začíná **1. 2. 2027**.
 
-## Test spojení s EET (konzole)
+<p>
+  <img src="docs/play/snimek-2.png" width="200" alt="Pokladna – zadání částky">
+  <img src="docs/play/snimek-1.png" width="200" alt="Tržba odeslaná na EET">
+  <img src="docs/play/snimek-4.png" width="200" alt="QR platba">
+  <img src="docs/play/snimek-3.png" width="200" alt="Přehled tržeb za den">
+  <img src="docs/play/snimek-5.png" width="200" alt="Nastavení">
+</p>
 
-Pošle ověřovací zprávu (`overeni="true"`, nic se neeviduje). Bez voleb použije první
-`certs/CA_EET-Playground-*.p12` a heslo z `certs/password_pokladni_cert_playground.txt`.
-Prostředí (playground / produkce) se určí podle vydavatele certifikátu. Úspěch je `Kód: 0`.
+<sub>Snímky jsou z testovacího prostředí Finanční správy se smyšlenými údaji.</sub>
 
-```powershell
-.\gradlew.bat :eet-cli:run -q
-```
+## Instalace
 
-Další volby vypíše `--napoveda`: vlastní certifikát, DIČ, částka, `--xml` pro výpis zpráv,
-`--evidovat` pro testovací tržbu s POK (jen na playgroundu) a `--fronta`, která tržbu pošle celou
-cestou jako appka, tedy přes databázi a frontu odesílání:
+Appka bude na [Google Play](https://play.google.com/store/apps/details?id=cz.gabauer.eetpokladna)
+(zatím prochází kontrolou Googlu). Stačí ji nainstalovat, účet ani registrace nejsou potřeba.
 
-```powershell
-.\gradlew.bat :eet-cli:run -q --args="--napoveda"
-```
+## Co budete potřebovat
 
-## Android appka
+1. **DIČ** podnikatele.
+2. **Číslo evidenční jednotky** (provozovny). Přidělí vám ho Finanční správa v DIS+ / MOJE daně.
+3. **Certifikát EET** – soubor `.p12` a jeho heslo. Vydává se zdarma v DIS+ / na portálu EET,
+   kolik jich potřebujete. Stáhněte si ho do telefonu (např. do složky Stažené).
+4. Číslo bankovního účtu, pokud chcete přijímat **QR platby** (nepovinné).
 
-Potřeba je Android SDK (platforma 36, build-tools 36.0.0). Cestu k SDK čte Gradle z
-`local.properties` (`sdk.dir=…`, soubor je v `.gitignore`) nebo z proměnné `ANDROID_HOME`.
+Nemáte certifikát ještě v ruce? Na úvodní obrazovce zvolte **Vyzkoušet bez certifikátu**.
+Appka založí ukázkový subjekt, na kterém si vše vyzkoušíte. Jeho tržby se nikam neposílají.
+Až přidáte skutečný subjekt, ukázku smažete v Nastavení → Ukázka → **Smazat ukázku**.
 
-```powershell
-.\gradlew.bat :app:assembleDebug
-```
+## První nastavení
 
-APK je pak v `app\build\outputs\apk\debug\app-debug.apk`. Na telefon ho nainstaluješ přes USB
-(zapnuté ladění USB):
+1. **Nastavení → Přidat subjekt.** Vyplňte název, DIČ, číslo evidenční jednotky a označení
+   pokladny (libovolné, např. `1`). Pro QR platby zadejte číslo účtu, např. `19-2000145399/0800`;
+   IBAN se spočítá sám. Pak **Uložit**.
+2. **Nahrát certifikát (.p12)** – vyberte soubor a zadejte heslo k certifikátu. Appka ukáže,
+   pro koho je vydaný a do kdy platí.
+3. **Otestovat nastavení** – appka pošle Finanční správě zkušební zprávu (nic se neeviduje).
+   Když projde, je všechno připravené.
+4. Volitelně: **Plátce DPH** (tržby se rozepíšou podle sazeb pro účetní) a **Přijímá platební
+   karty** (když ne, pokladna nenabízí kartu).
 
-```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
-```
+Podnikatelů (subjektů) můžete mít v jedné appce víc, každý má svůj certifikát a svou řadu
+pořadových čísel. Přepínáte mezi nimi nahoře na Pokladně.
 
-Release (zmenšený R8, ~2 MB) pro Google Play: `.\gradlew.bat :app:bundleRelease`. Podepisuje
-se upload klíčem z `keystore.properties` (vzor `keystore.properties.example`, soubor je v
-`.gitignore`). Bez něj se podepíše debug klíčem, takže jde jen vyzkoušet. Texty do obchodu, grafika,
-zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/play/README.md), včetně seznamu zbývajících úkolů (GitHub, Play Console, OAuth…).
+## Každodenní používání
 
-### Upozornění na neodeslané tržby
+### Evidence tržby
 
-- **Na Pokladně** pruh s nejzávažnějším problémem: vypršelý certifikát, tržby odmítnuté
-  Finanční správou (klepnutím na přehled tržeb), neodeslané přes 48 h / 24 h, chybějící nebo
-  brzy vypršující certifikát. Na malém displeji jednořádkový.
-- **Notifikace v telefonu**, i když je appka zavřená: hodinová kontrola (WorkManager, bez
-  podmínky sítě – právě bez internetu hrozí lhůta) upozorní na tržby čekající přes 24 h a 48 h,
-  na odmítnuté tržby a na certifikát 30 a 7 dní před vypršením a po něm. Každý problém jen
-  jednou; po otevření appky notifikace zmizí. Na Androidu 13+ si appka o oprávnění řekne po
-  přidání prvního subjektu; vypnuté notifikace ukazuje Nastavení.
+1. Na **Pokladně** naťukejte částku.
+2. Vyberte **Hotově**, **Karta** nebo **QR**.
+3. Klepněte na **Evidovat**. Hned uvidíte výsledek:
+   - **Odesláno** – tržba je zaevidovaná, appka ukáže pořadové číslo a kód POK.
+   - **Čeká** – není internet nebo EET neodpovídá. Tržba se odešle sama, jakmile to půjde.
+   - **Chyba** – Finanční správa tržbu odmítla. Appka napíše proč.
 
-### Ukázka a odstranění subjektu
+Plátci DPH s více sazbami mohou účet rozepsat: částka → sazba → **Přidat** → další částka →
+**Evidovat**.
 
-- **Vyzkoušet bez certifikátu** (úvodní obrazovka): založí subjekt „Ukázka“. Jeho tržby dostanou
-  stav `UKAZKA` – nikam se neposílají, nemají POK, nejsou ve frontě, v přehledu „Vše“ ani v exportu.
-  Certifikát ukázka mít nemůže. Po přidání prvního skutečného subjektu se pokladna přepne na něj.
-- **Odstranit subjekt** (obrazovka subjektu, dole): smaže subjekt, jeho tržby i certifikát.
-  Dokud má neodeslané nebo odmítnuté tržby, smazat nejde (propadla by lhůta 48 h).
+### QR platba
 
-### DPH, export, QR platba a záloha
+Po volbě **QR** appka ukáže QR kód pro platbu z bankovní aplikace zákazníka. Zpráva pro
+příjemce je pořadové číslo tržby. Tržba se zaeviduje až po klepnutí na **Zaplaceno**.
 
-- **DPH** (subjekt → Plátce DPH): do EET 2.0 se DPH neposílá – zpráva zná jen celkovou částku.
-  U plátce se tržba ukládá s rozpisem podle sazeb (sazby jdou nastavit, první je výchozí, např.
-  „12, 21“ pro hospodu). S jednou sazbou se nic nemění; s více sazbami jde na pokladně účet
-  rozepsat: částka → sazba → „Přidat“ → další částka → „Evidovat“. Storno nese zrcadlový
-  rozpis. Daň se počítá z ceny včetně DPH (cena × sazba / (100 + sazba), na haléře).
-  Přehled tržeb ukazuje pod denními součty souhrn po sazbách (cena, základ, DPH); daň se sčítá
-  po tržbách, takže sedí se součtem řádků exportu.
-- **Export CSV** (Nastavení → Export pro účetní): subjekt + období; UTF-8 s BOM, středník,
-  desetinná čárka – otevře ho český Excel. Sdílí se přes systémové menu (e-mail, Drive…).
-  U plátce DPH má sloupce „Základ X %“ a „DPH X %“ pro každou sazbu v období.
-- **QR platba**: u subjektu vyplňte číslo účtu (např. `19-2000145399/0800`) nebo IBAN; IBAN se z čísla účtu spočítá a kontroluje se. Při volbě QR se
-  ukáže kód SPAYD (QR Platba); zpráva i variabilní symbol = pořadové číslo tržby. Tržba se
-  eviduje až po „Zaplaceno“.
-- **Záloha** (Nastavení → Záloha): databáze + certifikáty (.p12 i jejich hesla) zašifrované
-  heslem zálohy (PBKDF2-HMAC-SHA256 210 000×, AES-256-GCM). Heslo zálohy je v telefonu
-  uložené zašifrované klíčem z Android Keystore, aby šla denní záloha bez uživatele.
-  - do souboru (systémový výběr – Stažené, USB, Drive…) a obnova ze souboru,
-  - na Google Drive do skryté složky appky (`appDataFolder`, scope `drive.appdata`), ručně
-    i denně (WorkManager, jen se sítí).
+### Přehled tržeb a storno
 
-  Obnova nahradí všechna data v telefonu. Pořadová čísla se ale nesmí opakovat:
-  - když telefon tutéž pokladnu se stejnou řadou zná, řada pokračuje vyšším z obou čísel,
-  - jinak (nový telefon, přeinstalace) začne nová řada `Z<rrMMddHHmmss>-1`, protože starší
-    záloha neví, která čísla mezitím odešla z jiného zařízení. Uživatel to uvidí v hlášce po obnově.
-    Variabilní symbol QR platby se pak neuvádí (musí být jen číslice), číslo je ve zprávě pro příjemce.
+Na kartě **Tržby** vidíte tržby po dnech, součet za den (hotově / karta / QR) a u plátců DPH
+i rozpis podle sazeb. Šipkami nahoře listujete mezi dny.
 
-#### Google Drive – registrace OAuth klienta (jednou, udělá vlastník projektu)
+Chybnou tržbu **stornujete podržením prstu** na řádku. Storno je nová tržba se zápornou
+částkou, původní zůstává beze změny (tak to vyžaduje zákon).
 
-Bez ní skončí přihlášení chybou „10: Caller not whitelisted to call Authorization APIs“.
+### Když nejde internet
 
-1. [Google Cloud Console](https://console.cloud.google.com/) → nový projekt (např. „EET Appka“).
-2. *APIs & Services → Library* → zapnout **Google Drive API**.
-3. *Google Auth Platform → Branding / Audience*: typ **External**, název appky, kontaktní
-   e-mail; *Data access*: scope `https://www.googleapis.com/auth/drive.appdata`. V režimu
-   *Testing* přidejte testery do *Test users*; pro veřejné vydání *Publish app*
-   (`drive.appdata` nepatří mezi citlivé scopy).
-4. *Clients → Create client → Android*:
-   - Package name: `cz.gabauer.eetpokladna`,
-   - SHA-1 podpisového certifikátu. Pro debug build:
+Tržby se uloží a odešlou samy, jakmile bude spojení. Na odeslání je ze zákona **48 hodin**.
+Appka vás upozorní na Pokladně i notifikací v telefonu, když tržby čekají déle než 24 hodin,
+když je Finanční správa odmítla nebo když končí platnost certifikátu.
 
-     ```powershell
-     keytool -list -v -alias androiddebugkey -keystore "$env:USERPROFILE\.android\debug.keystore" -storepass android
-     ```
+## Export pro účetní
 
-     Pro Google Play přidejte druhého Android klienta se SHA-1 z *Play Console → App integrity
-     → App signing key certificate*.
-5. Do kódu se nic nevkládá – Google Play services klienta najdou podle balíčku a SHA-1.
-   Na telefonu musí být přihlášený účet Google.
-6. Zálohu testujte na skutečném telefonu nebo v emulátoru s Obchodem Play. Obrazy emulátoru
-   „Google APIs“ mají zastaralé Google Play services, které se neaktualizují – tam chyba 10
-   trvá, i když je v Google Cloud všechno správně.
+**Nastavení → Export pro účetní → Exportovat CSV.** Vyberte subjekt a období a soubor pošlete
+e-mailem nebo uložte na Disk. Otevře ho Excel i účetní programy. U plátců DPH obsahuje
+základ a daň pro každou sazbu.
 
-## Build a testy
+## Záloha
 
-Potřeba je JDK 17+. Gradle si stáhne wrapper.
+**Nastavení → Záloha.** Záloha obsahuje tržby, subjekty i certifikáty a je zašifrovaná
+**heslem zálohy**, které si zvolíte. Bez něj ji nikdo nepřečte, ani Google, ale ani vy:
+heslo nejde obnovit, poznamenejte si ho.
 
-```powershell
-.\gradlew.bat test
-```
+- **Zálohovat teď** nebo **Denně zálohovat na Google Drive** – uloží se do skryté složky appky
+  na vašem Google Disku.
+- **Do souboru** – záloha kamkoli (Stažené, USB, e-mail…).
+- Na novém telefonu: **Obnovit z Google Drive** nebo **Obnovit ze souboru** a zadejte heslo zálohy.
 
-Testy `eet-core` ověřují podpis nezávislou implementací XML-DSig z JDK (`javax.xml.crypto.dsig`), validují
-zprávy proti `docs/spec/EETXMLSchema.xsd` a používají smyšlený certifikát, který si vygenerují
-keytoolem. Testy `eet-data` běží nad SQLite v paměti s falešnou bránou EET (opakování, zámek
-proti dvojímu odeslání, storno, součty, lhůty) a Ktor `MockEngine`.
+## Časté otázky
 
-Volitelně se podpis ověří i veřejnými testovacími certifikáty playgroundu
-(`CA_EET-Playground-*.p12` z balíčku *CAEET_Playground_2026* na eet.gov.cz). Stačí je dát do
-složky `certs/` v kořeni repa. Ta je v `.gitignore`, takže se necommitne. Jinou složku lze nastavit
-proměnnou prostředí:
+**Kde vezmu certifikát?** V DIS+ (daňový portál Finanční správy) nebo na portálu EET. Je zdarma
+a můžete si jich vydat víc, třeba pro každý telefon jeden.
 
-```powershell
-$env:EET_TEST_CERTS_DIR = "C:\cesta\k\certs"; .\gradlew.bat :eet-core:test
-```
+**Posílá se do EET způsob platby nebo DPH?** Ne. EET 2.0 dostává jen celkovou částku. Způsob
+platby a rozpis DPH si appka ukládá jen pro vás a pro účetní.
 
-Heslo se čte z `EET_TEST_CERTS_PASSWORD`, nebo ze souboru `password_pokladni_cert_playground.txt`
-v téže složce.
+**Co když ztratím telefon?** Data obnovíte ze zálohy na novém telefonu. Bez zálohy jsou
+tržby pořád u Finanční správy, ale přehled a export v appce budou prázdné.
 
-## Použití `eet-core`
+**Kdo vidí moje data?** Jen vy. Appka nemá žádný vlastní server. Podrobnosti jsou v
+[zásadách ochrany soukromí](https://gabauer.cz/soukromi.html).
 
-```kotlin
-val creds = EetCredentials.fromPkcs12(p12Bytes, heslo)
-val trzba = Trzba(
-    eicPopl = "CZ1234567890", idJednotky = 1, idPokl = "1", poradCis = "2027/1",
-    datTrzby = EetFormat.dateTime(Instant.now()), // ulož a při opakování posílej stejný řetězec
-    celkTrzbaHalere = 25_000,                     // 250.00 Kč
-)
-val zprava = EetMessageBuilder.build(trzba, creds, prvniZaslani = true, overeni = true)
-// POST zprava.bytes na EetEnvironment.PLAYGROUND.endpoint,
-// hlavičky Content-Type: EetEnvironment.CONTENT_TYPE, SOAPAction: EetEnvironment.SOAP_ACTION
-val odpoved = EetResponseParser.parse(responseText)
-when (odpoved.vysledek) { /* POTVRZENO, OVERENO, OPAKOVAT, ODMITNUTO */ }
-```
+## Chyby a nápady
 
-## Použití `eet-data`
+Pište do [Issues](https://github.com/HonzaGabauer/EET-appka/issues) na GitHubu.
 
-```kotlin
-val db = EetDatabase(driver)                  // AndroidSqliteDriver / JdbcSqliteDriver
-val pokladna = Pokladna(db)
-val fronta = EetFronta(db, KtorEetTransport(httpClient), certifikatProvider)
+## Pro vývojáře
 
-val t = pokladna.evidovat(subjektId, 25_000, ZpusobPlatby.HOTOVE) // uloží do fronty, přidělí porad_cis
-fronta.odeslat(t.id)                          // hned po „Evidovat tržbu“ → ODESLANO / CEKA / CHYBA
-fronta.zpracovat()                            // worker na pozadí (WorkManager)
-pokladna.stavFronty()                         // počet čekajících, varování po 24 h, lhůta 48 h
-```
+Jak appku sestavit, otestovat a jak je udělaná uvnitř, je v [docs/VYVOJ.md](docs/VYVOJ.md).

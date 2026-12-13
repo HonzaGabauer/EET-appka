@@ -157,7 +157,7 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
    *Obsah aplikace* a *Hlavní záznam v obchodu* podle textů výše a nahrát grafiku z této složky.
 6. **Podepisování aplikací Google Play** (Play App Signing) nechat zapnuté. Pak v *Integrita
    aplikace* zkopírovat SHA-1 *klíče pro podepisování aplikací* a přidat ho jako druhého Android
-   OAuth klienta pro Google Drive (viz README v kořeni repa).
+   OAuth klienta pro Google Drive (viz [docs/VYVOJ.md](../VYVOJ.md)).
 7. **Testování → Uzavřené testování → Vytvořit track:** testery přidat seznamem e-mailů (nebo
    Google Skupinou), země Česko, nahrát AAB, poznámky k verzi, odeslat ke kontrole. Testerům
    poslat odkaz pro přihlášení k testu; musí se přihlásit a appku si nainstalovat z Play.
