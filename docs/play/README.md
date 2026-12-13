@@ -67,13 +67,13 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Za evidenci tržeb ze zákona odpovídá podnikatel – aplikace vás proto upozorní na každou
 > tržbu, která se neodeslala.
 
-**Poznámky k verzi 1.0.0 (max 500):**
+**Poznámky k verzi 1.0.1 (max 500):**
 
 ```
 <cs-CZ>
 První verze: evidence tržeb EET 2.0 (hotově, kartou, QR platba), rozpis podle sazeb DPH,
 přehled tržeb a export pro účetní, offline fronta s upozorněním na lhůtu 48 hodin,
-šifrovaná záloha. Zdarma, bez reklam, open source.
+šifrovaná záloha, ukázkový režim bez certifikátu. Zdarma, bez reklam, open source.
 </cs-CZ>
 ```
 
