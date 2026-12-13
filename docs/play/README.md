@@ -15,6 +15,13 @@
       z Play (4A:E8:37:EF:…:4E:69), založený 13. 12. 2026.
 - [x] Třetí Android OAuth klient pro postkvantový podpisový klíč z Play (2B:48:C9:6D:…:72:FF).
       Play Console má dva klíče pro podepisování (klasický a postkvantový beta); zaregistrovat oba.
+- [x] Čtvrtý Android OAuth klient „EET Appka - Google Play (skutecny podpis CF58)“ se SHA-1
+      CF:58:46:0C:84:24:57:42:D0:31:1B:10:70:38:AA:D2:38:5A:9F:7D. Tímhle klíčem je appka
+      z Play na telefonu skutečně podepsaná (v3, řetěz rotace klíčů), i když ho Play Console
+      neukazuje. Bez něj záloha hlásí „Přístup ke Google Drive nebyl povolen“
+      (logcat: `UNREGISTERED_ON_API_CONSOLE`). Ověření: stáhnout APK z telefonu
+      (`adb shell pm path cz.gabauer.eetpokladna`, `adb pull`) a
+      `apksigner verify --print-certs` → SHA-1 musí být mezi registrovanými klienty.
 - [x] Skutečný certifikát z DIS+ se načte (EIČ, platnost). Odeslání naostro až po spuštění
       produkčního EET (1. 1. 2027) – pak hned „Otestovat nastavení“.
 - [ ] Krátký interní nebo uzavřený test s klienty kanceláře před vydáním (povinný test
