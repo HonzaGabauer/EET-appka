@@ -144,4 +144,53 @@ class PokladnaTest {
         assertEquals(StavTrzby.CEKA, pokladna.trzba(t.id)!!.stavTrzby)
         assertNull(pokladna.trzba(12345))
     }
+
+    @Test
+    fun `ukazkovy subjekt nic neposila a nepocita se do fronty ani souctu vsech`() {
+        val u = pokladna.pridatUkazku()
+        assertEquals(u, pokladna.pridatUkazku()) // druhý se nezaloží
+        val s = pokladna.subjekt(u)!!
+        assertTrue(s.jeUkazka)
+        assertNull(s.cert_alias)
+        assertFalse(pokladna.subjekt(holic)!!.jeUkazka)
+
+        val t = pokladna.evidovat(u, 12_000, ZpusobPlatby.HOTOVE)
+        assertEquals(StavTrzby.UKAZKA, t.stavTrzby)
+        assertNull(t.pok)
+        val st = pokladna.stornovat(t.id)
+        assertEquals(StavTrzby.UKAZKA, st.stavTrzby)
+        pokladna.evidovat(holic, 25_000, ZpusobPlatby.HOTOVE)
+
+        assertEquals(1L, pokladna.stavFronty().cekajicich) // jen tržba holiče
+        val den = Pokladna.den(clock.instant())
+        assertEquals(1, pokladna.trzbyDne(den).size) // přehled všech subjektů ukázku nezahrne
+        assertEquals(25_000L, pokladna.soucty(den, den).single().celkem)
+        assertEquals(2, pokladna.trzbyDne(den, u).size) // po výběru ukázky ano
+        assertEquals(0L, pokladna.soucty(den, den, u).single().celkem)
+
+        assertFailsWith<EetValidationException> { pokladna.nastavitCertifikat(u, "alias", null) }
+    }
+
+    @Test
+    fun `smazani subjektu i s trzbami`() {
+        val t = pokladna.evidovat(kadernice, 10_000, ZpusobPlatby.QR)
+        // Čekající tržba: smazat nejde, propadla by lhůta pro odeslání.
+        val e = assertFailsWith<EetValidationException> { pokladna.smazatSubjekt(kadernice) }
+        assertTrue("neodeslaných" in e.message!!)
+
+        db.trzbaQueries.oznacitOdeslano(pok = "x", pokTest = 0, varovani = null, id = t.id)
+        pokladna.nastavitCertifikat(kadernice, "cert-kadernice", null)
+        pokladna.evidovat(holic, 5_000, ZpusobPlatby.HOTOVE)
+        assertEquals("cert-kadernice", pokladna.smazatSubjekt(kadernice))
+        assertNull(pokladna.subjekt(kadernice))
+        assertNull(pokladna.trzba(t.id))
+        assertEquals(listOf(holic), pokladna.subjekty().map { it.id })
+        assertEquals(1L, pokladna.stavFronty().cekajicich) // tržba holiče zůstala
+
+        // Ukázku jde smazat vždy.
+        val u = pokladna.pridatUkazku()
+        pokladna.evidovat(u, 1_000, ZpusobPlatby.HOTOVE)
+        assertNull(pokladna.smazatSubjekt(u))
+        assertNull(pokladna.subjekt(u))
+    }
 }

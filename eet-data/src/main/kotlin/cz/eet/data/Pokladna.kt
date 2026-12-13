@@ -73,7 +73,44 @@ public class Pokladna(
         }
     }
 
+    /**
+     * Založí ukázkový subjekt (smyšlené DIČ, bez certifikátu). Jeho tržby dostanou stav UKAZKA
+     * a nikam se neposílají. Když už ukázkový subjekt existuje, vrátí ten.
+     */
+    public fun pridatUkazku(): Long = db.transactionWithResult {
+        db.subjektQueries.ukazkovy().executeAsOneOrNull()?.id ?: run {
+            db.subjektQueries.vlozit("Ukázka", UKAZKA_DIC, 1, "UKAZKA", null, null, null, clock.millis())
+            val id = db.subjektQueries.posledniId().executeAsOne()
+            db.subjektQueries.nastavitUkazku(id)
+            id
+        }
+    }
+
+    /**
+     * Smaže subjekt i s jeho tržbami. Nejde, dokud má tržby bez POK (čekající nebo odmítnuté) –
+     * ty je potřeba nejdřív odeslat. U ukázkového subjektu to neplatí.
+     * Vrací alias certifikátu, který má platforma smazat z úložiště (nebo null).
+     */
+    public fun smazatSubjekt(id: Long): String? = db.transactionWithResult {
+        val s = db.subjektQueries.podleId(id).executeAsOneOrNull()
+            ?: throw EetValidationException("Subjekt $id neexistuje.")
+        if (!s.jeUkazka) {
+            val nevyrizene = db.trzbaQueries.nevyrizeneSubjektu(id).executeAsOne()
+            if (nevyrizene > 0) {
+                throw EetValidationException(
+                    "Subjekt má $nevyrizene neodeslaných tržeb. Nejdřív je odešlete, pak ho půjde smazat.",
+                )
+            }
+        }
+        db.trzbaQueries.smazatSubjektu(id)
+        db.subjektQueries.smazat(id)
+        s.cert_alias
+    }
+
     public fun nastavitCertifikat(subjektId: Long, alias: String?, platnostDo: Instant?) {
+        if (alias != null && subjekt(subjektId)?.jeUkazka == true) {
+            throw EetValidationException("Ukázkový subjekt certifikát mít nemůže – založte nový subjekt.")
+        }
         db.subjektQueries.nastavitCertifikat(alias, platnostDo?.toEpochMilli(), subjektId)
     }
 
@@ -170,6 +207,7 @@ public class Pokladna(
                 rozpis_dph = Dph.rozpisText(rozpisDph),
             )
             val id = db.trzbaQueries.posledniId().executeAsOne()
+            if (s.jeUkazka) db.trzbaQueries.oznacitUkazku(id)
             db.trzbaQueries.podleId(id).executeAsOne()
         }
 
@@ -236,6 +274,9 @@ public class Pokladna(
 
         /** Zákonná lhůta pro dodatečné odeslání po výpadku. */
         public val LHUTA: Duration = Duration.ofHours(48)
+
+        /** Smyšlené DIČ ukázkového subjektu. */
+        public const val UKAZKA_DIC: String = "CZ1234567890"
 
         public fun den(okamzik: Instant): LocalDate = okamzik.atZone(EetFormat.PRAGUE).toLocalDate()
     }

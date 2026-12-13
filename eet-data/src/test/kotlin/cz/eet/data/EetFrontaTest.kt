@@ -43,6 +43,17 @@ class EetFrontaTest {
         EetFronta(db, brana, certifikaty, clock, Dispatchers.Unconfined)
 
     @Test
+    fun `ukazkova trzba se nikdy neposle`() = runTest {
+        val brana = FalesnaBrana() // jakékoli odeslání by spadlo (prázdná fronta odpovědí)
+        val u = pokladna.pridatUkazku()
+        val t = pokladna.evidovat(u, 25_000, ZpusobPlatby.HOTOVE)
+        val f = fronta(brana)
+        assertEquals(StavTrzby.UKAZKA, f.odeslat(t.id)!!.stavTrzby)
+        assertEquals(0, f.zpracovat().odeslano)
+        assertTrue(brana.odeslane.isEmpty())
+    }
+
+    @Test
     fun `uspesne odeslani ulozi POK`() = runTest {
         val brana = FalesnaBrana(ok(Odpovedi.potvrzeni(test = false, pok = "987a6be5-6af5-44f3-b4fc-987654321000-02")))
         val t = pokladna.evidovat(subjekt, 25_000, ZpusobPlatby.HOTOVE)

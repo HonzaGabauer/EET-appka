@@ -17,7 +17,7 @@ CREATE TABLE trzba (
     castka INTEGER NOT NULL,
     -- HOTOVE / KARTA / QR – do EET se neposílá.
     zpusob_platby TEXT NOT NULL,
-    -- CEKA / ODESLANO / CHYBA
+    -- CEKA / ODESLANO / CHYBA; UKAZKA = tržba ukázkového subjektu, nikam se neposílá
     stav TEXT NOT NULL DEFAULT 'CEKA',
     pok TEXT,
     -- 1 = POK z neprodukčního prostředí (končí -ff), není platným potvrzením.
@@ -90,6 +90,17 @@ UPDATE trzba
 SET stav = 'CEKA', pristi_pokus_ms = :ted
 WHERE id = :id AND stav = 'CHYBA';
 
+-- Tržba ukázkového subjektu: nikdy se neposílá (fronta bere jen CEKA).
+oznacitUkazku:
+UPDATE trzba SET stav = 'UKAZKA' WHERE id = ?;
+
+-- Tržby subjektu, které ještě nemají POK (čekající nebo odmítnuté) – subjekt pak nejde smazat.
+nevyrizeneSubjektu:
+SELECT count(*) FROM trzba WHERE subjekt_id = ? AND stav IN ('CEKA', 'CHYBA');
+
+smazatSubjektu:
+DELETE FROM trzba WHERE subjekt_id = ?;
+
 pocetCekajicich:
 SELECT count(*) FROM trzba WHERE stav = 'CEKA';
 
@@ -103,7 +114,7 @@ SELECT count(*) AS pocet, min(den) AS nejstarsiDen FROM trzba WHERE stav = 'CHYB
 
 dne:
 SELECT * FROM trzba
-WHERE den = :den AND (:subjektId IS NULL OR subjekt_id = :subjektId)
+WHERE den = :den AND (subjekt_id = :subjektId OR (:subjektId IS NULL AND stav <> 'UKAZKA'))
 ORDER BY dat_trzby_ms DESC, id DESC;
 
 souctyPoDnech:
@@ -115,7 +126,7 @@ SELECT
     sum(castka) AS celkem,
     count(*) AS pocet
 FROM trzba
-WHERE den >= :odDne AND den <= :doDne AND (:subjektId IS NULL OR subjekt_id = :subjektId)
+WHERE den >= :odDne AND den <= :doDne AND (subjekt_id = :subjektId OR (:subjektId IS NULL AND stav <> 'UKAZKA'))
 GROUP BY den
 ORDER BY den DESC;
 

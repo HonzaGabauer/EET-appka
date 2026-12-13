@@ -18,9 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -51,6 +53,7 @@ import cz.eet.core.EetEnvironment
 import cz.eet.data.VysledekOvereni
 import cz.eet.data.sazbyDph
 import cz.eet.data.bereKarty
+import cz.eet.data.jeUkazka
 import cz.eet.data.platceDph
 import cz.eet.data.Dph
 import androidx.compose.ui.Alignment
@@ -83,6 +86,8 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     var heslo by remember { mutableStateOf("") }
     var pracuji by remember { mutableStateOf(false) }
     var overeni by remember { mutableStateOf<VysledekOvereni?>(null) }
+    var smazat by remember { mutableStateOf(false) }
+    val ukazka = s?.jeUkazka == true
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
@@ -118,6 +123,13 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (ukazka) {
+                Upozorneni(
+                    "Ukázkový subjekt: tržby se ukládají jen v telefonu, nikam se neposílají a nemají POK. " +
+                        "Pro skutečnou evidenci přidejte svůj subjekt s certifikátem; ukázku pak smažte dole.",
+                    Icons.Filled.Info,
+                )
+            }
             OutlinedTextField(nazev, { nazev = it }, label = { Text("Název") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 dic, { dic = it.uppercase() }, label = { Text("DIČ") }, singleLine = true,
@@ -172,56 +184,95 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             Button(onClick = { ulozit() }, modifier = Modifier.fillMaxWidth()) { Text("Uložit") }
 
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Nadpis("Certifikát EET")
-            val c = cert.value
-            if (s?.cert_alias == null || c == null) {
-                Text("Certifikát není nahraný. Stáhněte si ho zdarma v DIS+ / na portálu EET (soubor .p12).")
-            } else {
-                Text("Vydán pro: ${c.eic ?: "?"}\nPlatí do: ${Format.datumCas(c.platnostDo.toEpochMilli())}")
-                if (c.prostredi == EetEnvironment.PLAYGROUND) {
-                    Upozorneni("Testovací certifikát (playground) – tržby nebudou platně evidované.", Icons.Filled.Warning)
-                }
-                if (c.eic != null && s.dic != c.eic) {
-                    Upozorneni("DIČ subjektu (${s.dic}) neodpovídá certifikátu (${c.eic}).", Icons.Filled.Warning)
-                }
-                val dnu = AppViewModel.dnuDoKonce(s.cert_platnost_do)
-                if (dnu != null && dnu <= 30) {
-                    Upozorneni(if (dnu < 0) "Certifikát vypršel." else "Certifikát vyprší za $dnu dní.", Icons.Filled.Warning)
-                }
-            }
-            OutlinedButton(
-                onClick = { if (id == null) ulozit { vyber.launch(arrayOf("*/*")) } else vyber.launch(arrayOf("*/*")) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (s?.cert_alias == null) "Nahrát certifikát (.p12)" else "Nahrát jiný certifikát") }
-
-            OutlinedButton(
-                onClick = {
-                    val subjektId = id ?: return@OutlinedButton
-                    pracuji = true
-                    scope.launch {
-                        overeni = vm.overit(subjektId)
-                        pracuji = false
+            // Ukázkový subjekt certifikát nemá a nic neposílá – sekci certifikátu nezobrazuje.
+            if (!ukazka) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Nadpis("Certifikát EET")
+                val c = cert.value
+                if (s?.cert_alias == null || c == null) {
+                    Text("Certifikát není nahraný. Stáhněte si ho zdarma v DIS+ / na portálu EET (soubor .p12).")
+                } else {
+                    Text("Vydán pro: ${c.eic ?: "?"}\nPlatí do: ${Format.datumCas(c.platnostDo.toEpochMilli())}")
+                    if (c.prostredi == EetEnvironment.PLAYGROUND) {
+                        Upozorneni("Testovací certifikát (playground) – tržby nebudou platně evidované.", Icons.Filled.Warning)
                     }
-                },
-                enabled = s?.cert_alias != null && !pracuji,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (pracuji) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Otestovat nastavení")
-            }
-            overeni?.let { o ->
-                Upozorneni(
-                    o.popis + o.varovani.joinToString("") { "\nVarování ${it.kod}: ${it.text}" },
-                    if (o.uspech) Icons.Filled.CheckCircle else Icons.Filled.Error,
-                    barva = if (o.uspech) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                    if (c.eic != null && s.dic != c.eic) {
+                        Upozorneni("DIČ subjektu (${s.dic}) neodpovídá certifikátu (${c.eic}).", Icons.Filled.Warning)
+                    }
+                    val dnu = AppViewModel.dnuDoKonce(s.cert_platnost_do)
+                    if (dnu != null && dnu <= 30) {
+                        Upozorneni(if (dnu < 0) "Certifikát vypršel." else "Certifikát vyprší za $dnu dní.", Icons.Filled.Warning)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { if (id == null) ulozit { vyber.launch(arrayOf("*/*")) } else vyber.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (s?.cert_alias == null) "Nahrát certifikát (.p12)" else "Nahrát jiný certifikát") }
+
+                OutlinedButton(
+                    onClick = {
+                        val subjektId = id ?: return@OutlinedButton
+                        pracuji = true
+                        scope.launch {
+                            overeni = vm.overit(subjektId)
+                            pracuji = false
+                        }
+                    },
+                    enabled = s?.cert_alias != null && !pracuji,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (pracuji) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Otestovat nastavení")
+                }
+                overeni?.let { o ->
+                    Upozorneni(
+                        o.popis + o.varovani.joinToString("") { "\nVarování ${it.kod}: ${it.text}" },
+                        if (o.uspech) Icons.Filled.CheckCircle else Icons.Filled.Error,
+                        barva = if (o.uspech) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                    )
+                }
+                Text(
+                    "Test pošle ověřovací zprávu – nic se neeviduje.",
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Text(
-                "Test pošle ověřovací zprávu – nic se neeviduje.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            if (s != null) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                OutlinedButton(
+                    onClick = { smazat = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (ukazka) "Smazat ukázku" else "Odstranit subjekt") }
+            }
             Spacer(Modifier.height(32.dp))
         }
+    }
+
+    if (smazat && s != null) {
+        AlertDialog(
+            onDismissRequest = { smazat = false },
+            title = { Text(if (ukazka) "Smazat ukázku?" else "Odstranit subjekt ${s.nazev}?") },
+            text = {
+                Text(
+                    if (ukazka) {
+                        "Smaže se ukázkový subjekt i jeho ukázkové tržby."
+                    } else {
+                        "Z telefonu se smaže subjekt, jeho certifikát a všechny jeho tržby. U Finanční správy " +
+                            "odeslané tržby zůstanou. Pokud je potřebujete pro účetní, nejdřív je vyexportujte " +
+                            "(Nastavení → Export pro účetní). Smazání nejde vrátit."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val err = vm.smazatSubjekt(s.id)
+                        smazat = false
+                        if (err == null) zavrit() else chyba = err
+                    }
+                }) { Text(if (ukazka) "Smazat" else "Odstranit", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { smazat = false }) { Text("Zpět") } },
+        )
     }
 
     soubor?.let { uri ->

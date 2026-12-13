@@ -19,6 +19,7 @@ import cz.eet.data.ZpusobPlatby
 import cz.eet.data.db.SouctyPoDnech
 import cz.eet.data.db.Subjekt
 import cz.eet.data.db.Trzba
+import cz.eet.data.jeUkazka
 import cz.eet.data.stavTrzby
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +46,7 @@ sealed class VysledekEvidence {
     data class Odeslano(override val castka: Long, val pok: String, val test: Boolean, val poradCis: String) : VysledekEvidence()
     data class Ceka(override val castka: Long, val poradCis: String, val duvod: String?) : VysledekEvidence()
     data class Chyba(override val castka: Long, val text: String) : VysledekEvidence()
+    data class Ukazka(override val castka: Long, val poradCis: String) : VysledekEvidence()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,6 +90,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         StavTrzby.ODESLANO -> VysledekEvidence.Odeslano(t.castka, t.pok.orEmpty(), t.pok_test == 1L, t.porad_cis)
         StavTrzby.CEKA -> VysledekEvidence.Ceka(t.castka, t.porad_cis, t.posledni_chyba)
         StavTrzby.CHYBA -> VysledekEvidence.Chyba(t.castka, t.posledni_chyba ?: "Neznámá chyba")
+        StavTrzby.UKAZKA -> VysledekEvidence.Ukazka(t.castka, t.porad_cis)
     }
 
     fun evidovat(castka: Long, zpusob: ZpusobPlatby, rozpisDph: List<CastDph> = emptyList()) {
@@ -124,11 +127,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _filtr = MutableStateFlow<Long?>(null)
     val filtr: StateFlow<Long?> = _filtr.asStateFlow()
 
-    val trzbyDne: StateFlow<List<Trzba>> = combine(_den, _filtr) { d, f -> d to f }
+    /**
+     * Filtr pro dotazy: „Vše“ ukázkové tržby nezahrnuje, takže když je subjekt jen jeden
+     * (třeba jen ukázka), filtruje se rovnou na něj.
+     */
+    private val filtrDotazu = combine(_filtr, subjekty) { f, seznam -> f ?: seznam.singleOrNull()?.id }
+
+    val trzbyDne: StateFlow<List<Trzba>> = combine(_den, filtrDotazu) { d, f -> d to f }
         .flatMapLatest { (d, f) -> pokladna.trzbyDneFlow(d, f) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val souctyDne: StateFlow<SouctyPoDnech?> = combine(_den, _filtr) { d, f -> d to f }
+    val souctyDne: StateFlow<SouctyPoDnech?> = combine(_den, filtrDotazu) { d, f -> d to f }
         .flatMapLatest { (d, f) -> pokladna.souctyFlow(d, d, f).map { it.firstOrNull() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -161,6 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     StavTrzby.ODESLANO -> "odesláno"
                     StavTrzby.CEKA -> "čeká na odeslání"
                     StavTrzby.CHYBA -> "chyba: ${po.posledni_chyba}"
+                    StavTrzby.UKAZKA -> "ukázka, neodesláno"
                 }
                 withContext(Dispatchers.IO) { g.planovac.naplanovat() }
             } catch (e: EetValidationException) {
@@ -215,7 +225,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val sazby = Dph.sazby(sazbyDph)
                 if (id == null) {
                     val nove = pokladna.pridatSubjekt(nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby, bereKarty)
-                    if (subjekt.value == null) g.nastaveni.vybratSubjekt(nove)
+                    // První skutečný subjekt nahradí na pokladně ukázku.
+                    if (subjekt.value?.jeUkazka != false) g.nastaveni.vybratSubjekt(nove)
                     nove to null
                 } else {
                     pokladna.upravitSubjekt(id, nazev.trim(), d, j, pokladnaId.trim(), ib, platceDph, sazby, bereKarty)
@@ -246,6 +257,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun overit(subjektId: Long): VysledekOvereni? {
         val s = withContext(Dispatchers.IO) { pokladna.subjekt(subjektId) } ?: return null
         return g.fronta.overitNastaveni(s)
+    }
+
+    /** Založí (nebo najde) ukázkový subjekt a vybere ho na pokladně. */
+    fun zalozitUkazku() {
+        viewModelScope.launch {
+            val id = withContext(Dispatchers.IO) { pokladna.pridatUkazku() }
+            g.nastaveni.vybratSubjekt(id)
+        }
+    }
+
+    /** Smaže subjekt i s tržbami a certifikátem; vrací chybovou hlášku, nebo null při úspěchu. */
+    suspend fun smazatSubjekt(id: Long): String? = withContext(Dispatchers.IO) {
+        try {
+            pokladna.smazatSubjekt(id)?.let { g.certifikaty.smazat(it) }
+            if (_filtr.value == id) _filtr.value = null
+            g.planovac.naplanovat()
+            null
+        } catch (e: EetValidationException) {
+            e.message
+        }
     }
 
     fun subjektPodleId(id: Long): Subjekt? = subjekty.value.firstOrNull { it.id == id }

@@ -62,6 +62,14 @@ zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](docs/pl
   jednou; po otevření appky notifikace zmizí. Na Androidu 13+ si appka o oprávnění řekne po
   přidání prvního subjektu; vypnuté notifikace ukazuje Nastavení.
 
+### Ukázka a odstranění subjektu
+
+- **Vyzkoušet bez certifikátu** (úvodní obrazovka): založí subjekt „Ukázka“. Jeho tržby dostanou
+  stav `UKAZKA` – nikam se neposílají, nemají POK, nejsou ve frontě, v přehledu „Vše“ ani v exportu.
+  Certifikát ukázka mít nemůže. Po přidání prvního skutečného subjektu se pokladna přepne na něj.
+- **Odstranit subjekt** (obrazovka subjektu, dole): smaže subjekt, jeho tržby i certifikát.
+  Dokud má neodeslané nebo odmítnuté tržby, smazat nejde (propadla by lhůta 48 h).
+
 ### DPH, export, QR platba a záloha
 
 - **DPH** (subjekt → Plátce DPH): do EET 2.0 se DPH neposílá – zpráva zná jen celkovou částku.

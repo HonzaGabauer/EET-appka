@@ -1,0 +1,2 @@
+-- Verze 4 → 5: ukázkový subjekt – zkušební tržby se nikam neposílají (stav UKAZKA).
+ALTER TABLE subjekt ADD COLUMN ukazka INTEGER NOT NULL DEFAULT 0;

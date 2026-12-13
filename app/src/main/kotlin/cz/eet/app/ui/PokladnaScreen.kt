@@ -62,6 +62,9 @@ import cz.eet.data.Dph
 import cz.eet.data.Spayd
 import cz.eet.data.StavFronty
 import cz.eet.data.ZpusobPlatby
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.OutlinedButton
+import cz.eet.data.jeUkazka
 import cz.eet.data.bereKarty
 import cz.eet.data.dalsiPoradCis
 import cz.eet.data.platceDph
@@ -95,6 +98,14 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
             )
             Spacer(Modifier.height(16.dp))
             Button(onClick = { otevritSubjekt(null) }) { Text("Přidat subjekt") }
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(onClick = vm::zalozitUkazku) { Text("Vyzkoušet bez certifikátu") }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Ukázkové tržby se nikam neposílají. Ukázku pak smažete v Nastavení.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
         }
         return
     }
@@ -317,6 +328,12 @@ private fun hlaseniPokladny(
     otevritTrzby: (LocalDate) -> Unit,
 ): List<Hlaseni> {
     val dnuCert = if (s.cert_alias != null) AppViewModel.dnuDoKonce(s.cert_platnost_do) else null
+    if (s.jeUkazka) {
+        // Fronta a odmítnuté tržby se týkají skutečných subjektů – ukázce nejdřív ukázat, co je zač.
+        return listOf(
+            Hlaseni("UKÁZKA – tržby se nikam neposílají. Pro skutečnou evidenci přidejte svůj subjekt.", "UKÁZKA – nic se neposílá", false) { otevritSubjekt(s.id) },
+        ) + hlaseniPokladny(s.copy(ukazka = 0, cert_alias = "ukazka", cert_platnost_do = null), f, otevritSubjekt, otevritTrzby)
+    }
     return listOfNotNull(
         Hlaseni("Certifikát vypršel – tržby se neodešlou. Nahrajte nový (zdarma v DIS+).", "Certifikát vypršel!", true) { otevritSubjekt(s.id) }
             .takeIf { dnuCert != null && dnuCert < 0 },
@@ -384,10 +401,15 @@ private fun VysledekKarta(v: VysledekEvidence, kompakt: Boolean, zavrit: () -> U
             listOfNotNull(kratkyDuvod(v.duvod), "Odešle se automaticky, jakmile bude EET dostupná.").joinToString("\n"),
         )
         is VysledekEvidence.Chyba -> Ctverice(MaterialTheme.colorScheme.error, Icons.Filled.Error, "Chyba", v.text)
+        is VysledekEvidence.Ukazka -> Ctverice(
+            MaterialTheme.colorScheme.onSurfaceVariant, Icons.Filled.Info, "Ukázka – neodesláno",
+            "Ukázkový subjekt: tržba se uložila jen v telefonu, nikam se neposlala a nemá POK.",
+        )
     }
     val poradCis = when (v) {
         is VysledekEvidence.Odeslano -> v.poradCis
         is VysledekEvidence.Ceka -> v.poradCis
+        is VysledekEvidence.Ukazka -> v.poradCis
         is VysledekEvidence.Chyba -> null
     }
     Card(
@@ -418,6 +440,7 @@ private fun VysledekKarta(v: VysledekEvidence, kompakt: Boolean, zavrit: () -> U
             Text(nadpis, style = MaterialTheme.typography.titleMedium, color = barva)
             if (v is VysledekEvidence.Odeslano) Text("č. ${v.poradCis}", style = MaterialTheme.typography.bodySmall)
             if (v is VysledekEvidence.Ceka) Text("č. ${v.poradCis}", style = MaterialTheme.typography.bodySmall)
+            if (v is VysledekEvidence.Ukazka) Text("č. ${v.poradCis}", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text(popis, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }

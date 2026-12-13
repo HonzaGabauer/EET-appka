@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.eet.app.BuildConfigInfo
 import cz.eet.app.Vzhled
+import cz.eet.data.jeUkazka
 
 @Composable
 fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, otevritSubjekt: (Long?) -> Unit) {
@@ -54,6 +55,7 @@ fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, 
                 supportingContent = {
                     Text(
                         "${s.dic} · jednotka ${s.id_jednotky} · pokladna ${s.id_pokl}\n" + when {
+                            s.jeUkazka -> "Ukázka – tržby se nikam neposílají"
                             s.cert_alias == null -> "Bez certifikátu"
                             dnu != null && dnu < 0 -> "Certifikát vypršel!"
                             dnu != null && dnu <= 30 -> "Certifikát vyprší za $dnu dní"
@@ -106,7 +108,7 @@ fun NastaveniScreen(vm: AppViewModel, zvm: ZalohaViewModel, modifier: Modifier, 
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-        ExportSekce(zvm, subjekty)
+        ExportSekce(zvm, subjekty.filterNot { it.jeUkazka })
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
         ZalohaSekce(zvm)

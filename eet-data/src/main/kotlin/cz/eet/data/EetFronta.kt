@@ -54,7 +54,7 @@ public class EetFronta(
                 StavTrzby.ODESLANO -> odeslano++
                 StavTrzby.CEKA -> opakovat++
                 StavTrzby.CHYBA -> chyba++
-                null -> preskoceno++
+                StavTrzby.UKAZKA, null -> preskoceno++
             }
         }
         return SouhrnFronty(odeslano, opakovat, chyba, preskoceno)

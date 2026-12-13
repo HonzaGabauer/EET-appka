@@ -16,6 +16,9 @@ public enum class StavTrzby {
 
     /** Trvalá chyba – musí ji vyřešit uživatel a dát „Odeslat znovu“. */
     CHYBA,
+
+    /** Tržba ukázkového subjektu – nikam se neposílá a nemá POK. */
+    UKAZKA,
 }
 
 /** Certifikát subjektu z úložiště platformy (Android Keystore / Windows). */
@@ -51,6 +54,10 @@ public data class VysledekOvereni(
 
 /** Výsledek jednoho průchodu frontou. */
 public data class SouhrnFronty(val odeslano: Int, val opakovat: Int, val chyba: Int, val preskoceno: Int)
+
+/** Ukázkový subjekt: bez certifikátu, jeho tržby se nikam neposílají. */
+public val cz.eet.data.db.Subjekt.jeUkazka: Boolean
+    get() = ukazka != 0L
 
 /** Subjekt bere platební karty (jinak pokladna tlačítko „Karta“ nenabízí). */
 public val cz.eet.data.db.Subjekt.bereKarty: Boolean

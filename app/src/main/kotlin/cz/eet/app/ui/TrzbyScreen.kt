@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -51,6 +52,7 @@ import cz.eet.data.db.Trzba
 import cz.eet.data.Dph
 import cz.eet.data.SouhrnSazby
 import cz.eet.data.rozpisDph
+import cz.eet.data.jeUkazka
 import cz.eet.data.stavTrzby
 import java.time.Instant
 
@@ -84,6 +86,13 @@ fun TrzbyScreen(vm: AppViewModel, modifier: Modifier) {
                     FilterChip(selected = filtr == s.id, onClick = { vm.filtrovat(s.id) }, label = { Text(s.nazev) })
                 }
             }
+        }
+        if (filtr == null && subjekty.size > 1 && subjekty.any { it.jeUkazka }) {
+            Text(
+                "Ukázkové tržby se do „Vše“ nepočítají – najdete je pod filtrem Ukázka.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
         Soucty(soucty, Dph.souhrn(trzby))
         Spacer(Modifier.size(8.dp))
@@ -209,6 +218,7 @@ private fun RadekTrzby(t: Trzba, stornovana: Boolean, nazevSubjektu: String?, kl
                 if (t.storno_k != null) add("storno")
                 if (stornovana) add("stornováno")
                 if (t.pok_test == 1L) add("testovací POK")
+                if (t.stavTrzby == StavTrzby.UKAZKA) add("ukázka, neodesláno")
                 nazevSubjektu?.let { add(it) }
             }.joinToString(" · ")
             Text(popis, style = MaterialTheme.typography.bodySmall)
@@ -226,12 +236,14 @@ private fun StavIkona(s: StavTrzby) = when (s) {
     StavTrzby.ODESLANO -> Icon(Icons.Filled.CheckCircle, "Odesláno", tint = barvaOdeslano())
     StavTrzby.CEKA -> Icon(Icons.Filled.Schedule, "Čeká", tint = barvaCeka())
     StavTrzby.CHYBA -> Icon(Icons.Filled.Error, "Chyba", tint = MaterialTheme.colorScheme.error)
+    StavTrzby.UKAZKA -> Icon(Icons.Filled.Info, "Ukázka", tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private fun stavText(s: StavTrzby) = when (s) {
     StavTrzby.ODESLANO -> "odesláno"
     StavTrzby.CEKA -> "čeká na odeslání"
     StavTrzby.CHYBA -> "chyba"
+    StavTrzby.UKAZKA -> "ukázka – neodesláno, bez POK"
 }
 
 private fun zpusobText(z: String) = when (runCatching { ZpusobPlatby.valueOf(z) }.getOrNull()) {
