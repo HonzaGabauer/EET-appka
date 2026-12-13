@@ -84,6 +84,7 @@ přehled tržeb a export pro účetní, offline fronta s upozorněním na lhůtu
 Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 
 - **Zásady ochrany soukromí:** https://gabauer.cz/soukromi.html
+- **Status obchodníka:** Ano (s.r.o.). **Smluvní podmínky:** https://gabauer.cz/podminky.html
 - **Reklamy:** neobsahuje.
 - **Přístup do aplikace:** všechny funkce bez omezení. Bez certifikátu se tržba neodešle; pro
   kontrolu Googlem stačí, že jde aplikaci otevřít a projít. Případně přiložte pokyny
