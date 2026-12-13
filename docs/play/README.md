@@ -80,6 +80,14 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Za evidenci tržeb ze zákona odpovídá podnikatel – aplikace vás proto upozorní na každou
 > tržbu, která se neodeslala.
 
+**Poznámky k verzi 1.0.2 (max 500):**
+
+```
+<cs-CZ>
+Pro QR platby stačí u subjektu zadat číslo účtu (např. 19-2000145399/0800), IBAN se spočítá sám.
+</cs-CZ>
+```
+
 **Poznámky k verzi 1.0.1 (max 500):**
 
 ```
