@@ -24,8 +24,12 @@
       `apksigner verify --print-certs` → SHA-1 musí být mezi registrovanými klienty.
 - [x] Skutečný certifikát z DIS+ se načte (EIČ, platnost). Odeslání naostro až po spuštění
       produkčního EET (1. 1. 2027) – pak hned „Otestovat nastavení“.
-- [ ] Krátký interní nebo uzavřený test s klienty kanceláře před vydáním (povinný test
-      12 testerů × 14 dní se na účet organizace nevztahuje). Vydat do produkce před 1. 2. 2027.
+- [x] Interní test 1.0.1 a 1.0.2 (záloha, obnova, číslo účtu → IBAN ověřené na telefonech).
+      Povinný test 12 testerů × 14 dní se na účet organizace nevztahuje.
+- [x] Deklarace Inzertní ID = Ne (v manifestu není `AD_ID`).
+- [x] Produkce: jen Česko; vydání 3 (1.0.2) odeslané Googlu ke kontrole 13. 12. 2026
+      (řízené publikování vypnuté → po schválení se publikuje samo).
+- [ ] Po schválení: ověřit záznam na Google Play a instalaci z produkce.
 
 Soubory v této složce:
 
