@@ -6,12 +6,14 @@
       GitHub *noreply* e-mail (nastavený v `git config` tohoto repa). Odkaz je v popisu
       v obchodě i v appce (Nastavení → O aplikaci).
 - [x] Účet vývojáře v Play Console – **organizace (s.r.o.)**, ne osobní účet.
-- [ ] Upload key + `keystore.properties` (postup níže).
+- [x] Upload key + `keystore.properties` (postup níže).
 - [x] Zásady ochrany soukromí zveřejněné na https://gabauer.cz/soukromi.html (účinné od
       7. 12. 2026). Odkaz je v appce (Nastavení → O aplikaci); do Play Console patří tatáž URL.
-- [ ] OAuth klient pro Google Drive (README v kořeni repa) – pro debug i pro podpisový klíč Play;
-      pak ověřit zálohu na Drive naostro.
-- [ ] Otestovat skutečný certifikát z DIS+ (zatím jen playground).
+- [x] OAuth klient pro Google Drive pro debug klíč; záloha i obnova ověřené na skutečném
+      telefonu (13. 12. 2026).
+- [ ] Po prvním nahrání: druhý Android OAuth klient se SHA-1 klíče pro podepisování z Play.
+- [x] Skutečný certifikát z DIS+ se načte (EIČ, platnost). Odeslání naostro až po spuštění
+      produkčního EET (1. 1. 2027) – pak hned „Otestovat nastavení“.
 - [ ] Krátký interní nebo uzavřený test s klienty kanceláře před vydáním (povinný test
       12 testerů × 14 dní se na účet organizace nevztahuje). Vydat do produkce před 1. 2. 2027.
 
@@ -62,6 +64,7 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 > Finanční správu a do zálohy, kterou si sami zapnete; záloha je zašifrovaná vaším heslem.
 >
 > Ověření nastavení: tlačítko „Otestovat nastavení“ pošle ověřovací zprávu, která se neeviduje.
+> Bez certifikátu si aplikaci vyzkoušíte v ukázkovém režimu – ukázkové tržby se nikam neposílají.
 >
 > Tato aplikace není oficiální aplikací Finanční správy ČR. Používá veřejné rozhraní EET 2.0.
 > Za evidenci tržeb ze zákona odpovídá podnikatel – aplikace vás proto upozorní na každou
@@ -86,10 +89,9 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
 - **Zásady ochrany soukromí:** https://gabauer.cz/soukromi.html
 - **Status obchodníka:** Ano (s.r.o.). **Smluvní podmínky:** https://gabauer.cz/podminky.html
 - **Reklamy:** neobsahuje.
-- **Přístup do aplikace:** všechny funkce bez omezení. Bez certifikátu se tržba neodešle; pro
-  kontrolu Googlem stačí, že jde aplikaci otevřít a projít. Případně přiložte pokyny
-  „Pokladna funguje po přidání subjektu s certifikátem z playgroundu EET (veřejné testovací
-  certifikáty na eet.gov.cz)“.
+- **Přístup do aplikace:** všechny funkce bez omezení. Pro kontrolu Googlem případně přiložte
+  pokyn „Na úvodní obrazovce klepněte na Vyzkoušet bez certifikátu – ukázkový subjekt projde
+  celou pokladnu, nic se neodesílá.“
 - **Hodnocení obsahu:** kategorie *Užitečné nástroje / produktivita*; žádné násilí, sex,
   hazard ani uživatelský obsah → nejnižší hodnocení (PEGI 3).
 - **Cílová skupina:** 18+ (podnikatelé); aplikace necílí na děti.
@@ -138,4 +140,6 @@ Ověřte je proti aktuální nápovědě Play Console; formuláře se mění.
    Google Skupinou), země Česko, nahrát AAB, poznámky k verzi, odeslat ke kontrole. Testerům
    poslat odkaz pro přihlášení k testu; musí se přihlásit a appku si nainstalovat z Play.
    (Pro účet organizace stačí i *Interní testování* – bez kontroly Googlem, hned k dispozici.)
-8. Po 14 dnech: *Přehled → Požádat o přístup do produkce* (dotazník o průběhu testu).
+8. **Produkce:** *Produkce → Vytvořit novou verzi* → přidat AAB z knihovny (stejný, co byl
+   v testu), poznámky k verzi, země Česko, odeslat ke kontrole. (Žádost o přístup do produkce
+   po 14denním testu se týká jen osobních účtů.)
