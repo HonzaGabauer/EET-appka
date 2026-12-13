@@ -120,6 +120,9 @@ Bez ní skončí přihlášení chybou „10: Caller not whitelisted to call Aut
      → App signing key certificate*.
 5. Do kódu se nic nevkládá – Google Play services klienta najdou podle balíčku a SHA-1.
    Na telefonu musí být přihlášený účet Google.
+6. Zálohu testujte na skutečném telefonu nebo v emulátoru s Obchodem Play. Obrazy emulátoru
+   „Google APIs“ mají zastaralé Google Play services, které se neaktualizují – tam chyba 10
+   trvá, i když je v Google Cloud všechno správně.
 
 ## Build a testy
 
