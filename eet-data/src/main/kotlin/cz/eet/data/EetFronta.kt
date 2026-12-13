@@ -1,12 +1,15 @@
 package cz.eet.data
 
 import cz.eet.core.EetCertificateException
+import cz.eet.core.EetCredentials
+import cz.eet.core.EetEnvironment
 import cz.eet.core.EetFormat
 import cz.eet.core.EetMessageBuilder
 import cz.eet.core.EetOdpoved
 import cz.eet.core.EetResponseParser
 import cz.eet.core.EetValidationException
 import cz.eet.core.EetVysledek
+import cz.eet.core.EetZprava
 import cz.eet.data.db.EetDatabase
 import cz.eet.data.db.Subjekt
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,6 +28,12 @@ import cz.eet.data.db.Trzba as DbTrzba
  * - Kód -1, neplatná odpověď a síťová chyba → zůstává CEKA, další pokus s rostoucím odstupem.
  *   Ostatní chyby → CHYBA a ukázat uživateli.
  * - `prvni_zaslani` je true jen u úplně prvního pokusu; `uuid_zpravy` je při každém pokusu nové.
+ * - Odpověď s jiným `uuid_zpravy`, než měla odeslaná zpráva, se nebere (pokus se zopakuje).
+ * - Testovací potvrzení (`test="true"`, POK končí `-ff`) z produkce není platné → CHYBA.
+ * - Tržba se nepodepíše certifikátem, který patří k jinému DIČ, než s jakým byla evidována.
+ * - Odpověď, která dorazí, až když server tržbu přijal, se neztratí: tržba zůstane CEKA a při dalším
+ *   pokusu se pošle se stejnými údaji (`prvni_zaslani="false"`) – EET ji podle identity tržby
+ *   bere jako totéž, ne jako novou tržbu.
  *
  * Na Androidu ji spouští WorkManager ([zpracovat]) a tlačítko „Evidovat tržbu“ ([odeslat]).
  */
@@ -112,64 +121,109 @@ public class EetFronta(
         if (!zamceno) return null
         val cisloPokusu = t.pocet_pokusu + 1
 
-        val pripraveno = withContext(io) {
+        val pripraveno: Pair<EetCredentials, EetZprava>? = withContext(io) {
             try {
                 val subjekt = db.subjektQueries.podleId(t.subjekt_id).executeAsOne()
                 val creds = certifikaty.certifikat(subjekt)
-                val zprava = EetMessageBuilder.build(
+                // Tržba nese DIČ z doby evidence. Po změně DIČ subjektu by ji jinak podepsal certifikát
+                // jiného poplatníka – EET by ji přijala jen s varováním 1. Takovou tržbu neposíláme.
+                val eicCertifikatu = creds.eic
+                if (eicCertifikatu != null && eicCertifikatu != t.eic_popl) {
+                    zapsatChybu(
+                        t,
+                        "Certifikát subjektu patří k DIČ $eicCertifikatu, ale tržba je evidovaná pro DIČ ${t.eic_popl}. " +
+                            "Odeslat ji jde jen certifikátem pro ${t.eic_popl}.",
+                        null, null,
+                    )
+                    return@withContext null
+                }
+                creds to EetMessageBuilder.build(
                     t.proEet(), creds,
                     prvniZaslani = t.pocet_pokusu == 0L,
                     datOdesl = clock.instant(),
                 )
-                creds.environment to zprava
             } catch (e: EetCertificateException) {
-                chyba(t.id, "Certifikát: ${e.message}", null, null)
+                zapsatChybu(t, "Certifikát: ${e.message}", null, null)
                 null
             } catch (e: EetValidationException) {
-                chyba(t.id, e.message ?: "Neplatná data tržby", null, null)
+                zapsatChybu(t, e.message ?: "Neplatná data tržby", null, null)
                 null
             }
-        } ?: return StavTrzby.CHYBA
-
-        val (prostredi, zprava) = pripraveno
-        val spojeni = transport.odeslat(prostredi, zprava)
+        }
+        if (pripraveno == null) return withContext(io) { db.trzbaQueries.podleId(t.id).executeAsOneOrNull()?.stavTrzby }
+        val (creds, zprava) = pripraveno
+        val spojeni = transport.odeslat(creds.environment, zprava)
 
         return withContext(io) {
             when (spojeni) {
-                is EetSpojeni.Selhalo -> opakovat(t.id, cisloPokusu, "Spojení s EET selhalo: ${spojeni.popis}", null)
-                is EetSpojeni.Odpoved -> vyhodnotit(t.id, cisloPokusu, spojeni)
+                is EetSpojeni.Selhalo -> opakovat(t, cisloPokusu, "Spojení s EET selhalo: ${spojeni.popis}", null)
+                is EetSpojeni.Odpoved -> vyhodnotit(t, cisloPokusu, creds.environment, zprava, spojeni)
             }
         }
     }
 
-    private fun vyhodnotit(id: Long, cisloPokusu: Long, s: EetSpojeni.Odpoved): StavTrzby {
+    private fun vyhodnotit(t: DbTrzba, cisloPokusu: Long, prostredi: EetEnvironment, zprava: EetZprava, s: EetSpojeni.Odpoved): StavTrzby? {
         val odpoved = EetResponseParser.parse(s.telo)
         val varovani = odpoved.varovani.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.kod}: ${it.text}" }
+        // Odpověď musí patřit k odeslané zprávě (uuid_zpravy v hlavičce odpovědi). Když uuid chybí,
+        // nejde to ověřit a odpověď se bere (u potvrzení ho specifikace vyžaduje, u chyby ne).
+        val uuidOdpovedi = when (odpoved) {
+            is EetOdpoved.Potvrzeni -> odpoved.uuidZpravy
+            is EetOdpoved.Chyba -> odpoved.uuidZpravy
+            is EetOdpoved.Neplatna -> null
+        }
+        if (uuidOdpovedi != null && !uuidOdpovedi.equals(zprava.uuidZpravy.toString(), ignoreCase = true)) {
+            return opakovat(t, cisloPokusu, "Odpověď EET nepatří k odeslané zprávě (jiné uuid_zpravy), pošle se znovu.", null)
+        }
         return when (odpoved) {
             is EetOdpoved.Potvrzeni -> {
-                db.trzbaQueries.oznacitOdeslano(odpoved.pok, if (odpoved.test) 1 else 0, varovani, id)
-                StavTrzby.ODESLANO
+                if (odpoved.test && prostredi == EetEnvironment.PRODUCTION) {
+                    // Ostrá zpráva do produkce nikdy nedostane testovací POK; takové „potvrzení“ není platné.
+                    zapsatChybu(
+                        t,
+                        "Produkční EET vrátila testovací potvrzení (POK ${odpoved.pok}). Tržba není zaevidovaná – odešlete ji znovu.",
+                        null, varovani,
+                    )
+                } else if (zapsat(t) { db.trzbaQueries.oznacitOdeslano(odpoved.pok, if (odpoved.test) 1 else 0, varovani, t.id) }) {
+                    StavTrzby.ODESLANO
+                } else {
+                    null
+                }
             }
             is EetOdpoved.Chyba -> when (odpoved.vysledek) {
                 EetVysledek.OPAKOVAT ->
-                    opakovat(id, cisloPokusu, "EET dočasně nedostupná (kód -1): ${odpoved.text}", -1)
+                    opakovat(t, cisloPokusu, "EET dočasně nedostupná (kód -1): ${odpoved.text}", -1)
                 EetVysledek.OVERENO ->
                     // Kód 0 patří jen k ověřovacímu režimu; u ostré tržby je to neočekávané.
-                    chyba(id, "Neočekávaná odpověď EET (kód 0): ${odpoved.text}", 0, varovani)
-                else -> chyba(id, popisChyby(odpoved.kod, odpoved.text), odpoved.kod.toLong(), varovani)
+                    zapsatChybu(t, "Neočekávaná odpověď EET (kód 0): ${odpoved.text}", 0, varovani)
+                else -> zapsatChybu(t, popisChyby(odpoved.kod, odpoved.text), odpoved.kod.toLong(), varovani)
             }
-            is EetOdpoved.Neplatna -> opakovat(id, cisloPokusu, "HTTP ${s.httpStatus}: ${odpoved.duvod}", null)
+            is EetOdpoved.Neplatna -> opakovat(t, cisloPokusu, "HTTP ${s.httpStatus}: ${odpoved.duvod}", null)
         }
     }
 
-    private fun opakovat(id: Long, cisloPokusu: Long, chyba: String, kod: Long?): StavTrzby {
-        db.trzbaQueries.oznacitOpakovat(clock.millis() + odstup(cisloPokusu).toMillis(), chyba.take(500), kod, id)
-        return StavTrzby.CEKA
-    }
+    private fun opakovat(t: DbTrzba, cisloPokusu: Long, chyba: String, kod: Long?): StavTrzby? =
+        if (zapsat(t) { db.trzbaQueries.oznacitOpakovat(clock.millis() + odstup(cisloPokusu).toMillis(), chyba.take(500), kod, t.id) }) {
+            StavTrzby.CEKA
+        } else {
+            null
+        }
 
-    private fun chyba(id: Long, chyba: String, kod: Long?, varovani: String?): StavTrzby {
-        db.trzbaQueries.oznacitChybu(chyba.take(500), kod, varovani, id)
-        return StavTrzby.CHYBA
+    private fun zapsatChybu(t: DbTrzba, chyba: String, kod: Long?, varovani: String?): StavTrzby? =
+        if (zapsat(t) { db.trzbaQueries.oznacitChybu(chyba.take(500), kod, varovani, t.id) }) StavTrzby.CHYBA else null
+
+    /**
+     * Zapíše výsledek pokusu, jen když řádek [t] pořád nese tutéž tržbu. Během síťového volání mohla
+     * proběhnout obnova zálohy a pod stejným id může být jiná tržba – té výsledek nepatří.
+     */
+    private fun zapsat(t: DbTrzba, zapis: () -> Unit): Boolean = db.transactionWithResult {
+        val ted = db.trzbaQueries.podleId(t.id).executeAsOneOrNull()
+        if (ted == null || !ted.jeTataTrzba(t)) {
+            false
+        } else {
+            zapis()
+            true
+        }
     }
 
     public companion object {

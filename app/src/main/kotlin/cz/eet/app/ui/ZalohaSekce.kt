@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.eet.core.EetFormat
+import cz.eet.data.DriveZaloha
+import cz.eet.data.ZalohaDb
 import cz.eet.data.ZalohaFormat
 import cz.eet.data.db.Subjekt
 import kotlinx.coroutines.launch
@@ -162,6 +166,7 @@ fun ZalohaSekce(zvm: ZalohaViewModel) {
     val pracuji by zvm.pracuji.collectAsStateWithLifecycle()
     val souhlas by zvm.souhlas.collectAsStateWithLifecycle()
     val obnova by zvm.obnova.collectAsStateWithLifecycle()
+    val maPojistku by zvm.maPojistku.collectAsStateWithLifecycle()
     var nastavitHeslo by remember { mutableStateOf(false) }
 
     val souhlasLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
@@ -185,6 +190,8 @@ fun ZalohaSekce(zvm: ZalohaViewModel) {
     )
     Text(
         when {
+            stav.neuplna && stav.posledniMs != null ->
+                "Poslední záloha na Google Drive: ${Format.datumCas(stav.posledniMs!!)} – neúplná. ${stav.chyba}"
             stav.chyba != null -> "Poslední záloha selhala: ${stav.chyba}"
             stav.posledniMs != null -> "Poslední záloha na Google Drive: ${Format.datumCas(stav.posledniMs!!)}"
             else -> "Na Google Drive zatím zálohováno nebylo."
@@ -220,10 +227,41 @@ fun ZalohaSekce(zvm: ZalohaViewModel) {
         TextButton(onClick = zvm::obnovitZDrive, enabled = volno) { Text("Obnovit z Google Drive") }
         TextButton(onClick = { zeSouboru.launch(arrayOf("*/*")) }, enabled = volno) { Text("Obnovit ze souboru") }
     }
+    if (maPojistku) TextButton(onClick = zvm::obnovitPojistku, enabled = volno) { Text("Vrátit data před obnovou") }
 
     if (nastavitHeslo) HesloDialog(zvm) { nastavitHeslo = false }
 
     when (val o = obnova) {
+        is ZalohaViewModel.Obnova.VyberDrive -> AlertDialog(
+            onDismissRequest = zvm::zrusitObnovu,
+            title = { Text("Kterou zálohu obnovit?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Na Google Drive se drží posledních ${DriveZaloha.HISTORIE} záloh z každého zařízení.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    o.zalohy.forEach { f ->
+                        val kdo = when {
+                            zvm.jeTotoZarizeni(f) -> "tento telefon"
+                            f.zarizeni != null -> f.zarizeni
+                            else -> "starší verze appky"
+                        }
+                        TextButton(onClick = { zvm.stahnoutZDrive(f) }, enabled = volno, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(f.zmeneno?.let { Format.datumCas(it.toEpochMilli()) } ?: "neznámé datum")
+                                Text(
+                                    kdo + (f.velikost?.let { " · ${(it + 1023) / 1024} kB" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = zvm::zrusitObnovu) { Text("Zrušit") } },
+        )
         is ZalohaViewModel.Obnova.Heslo -> {
             var heslo by remember { mutableStateOf("") }
             AlertDialog(
@@ -244,16 +282,40 @@ fun ZalohaSekce(zvm: ZalohaViewModel) {
             onDismissRequest = zvm::zrusitObnovu,
             title = { Text("Obnovit data ze zálohy?") },
             text = {
-                Text(
-                    "Záloha z ${Format.datumCas(o.obsah.vytvoreno.toEpochMilli())}: " +
-                        Format.pocet(o.obsah.pocetSubjektu, "subjekt", "subjekty", "subjektů") + ", " +
-                        Format.pocet(o.obsah.pocetTrzeb, "tržba", "tržby", "tržeb") + ", " +
-                        Format.pocet(o.obsah.certifikaty.size, "certifikát", "certifikáty", "certifikátů") + ".\n\n" +
-                        "Všechna současná data v telefonu se nahradí zálohou. Tržby zaevidované po vytvoření zálohy se ztratí.",
-                )
+                val d = o.dopad
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Záloha z ${Format.datumCas(o.obsah.vytvoreno.toEpochMilli())}: " +
+                            Format.pocet(o.obsah.pocetSubjektu, "subjekt", "subjekty", "subjektů") + ", " +
+                            Format.pocet(o.obsah.pocetTrzeb, "tržba", "tržby", "tržeb") + ", " +
+                            Format.pocet(o.obsah.certifikaty.size, "certifikát", "certifikáty", "certifikátů") + ".",
+                    )
+                    Text("Všechna současná data v telefonu se nahradí zálohou.")
+                    if (d.neodeslanychNavic > 0) {
+                        Text(ZalohaDb.zakazanoNeodeslane(d.neodeslanychNavic), color = MaterialTheme.colorScheme.error)
+                    } else if (d.trzebNavic > 0) {
+                        Text(
+                            "V telefonu je ${Format.pocet(d.trzebNavic, "tržba", "tržby", "tržeb")}, které v záloze nejsou – obnova je " +
+                                "smaže (do EET už odešly).",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (d.bezCertifikatu.isNotEmpty()) {
+                        Text("Záloha neobsahuje certifikát: ${d.bezCertifikatu.joinToString()}. Po obnově ho nahrajte znovu.")
+                    }
+                    Text(
+                        "Současná data se před obnovou uloží do pojistky v telefonu (stejné heslo); vrátit je jde " +
+                            "v Nastavení → Záloha → „Vrátit data před obnovou“.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             },
-            confirmButton = { TextButton(onClick = zvm::potvrditObnovu) { Text("Obnovit") } },
-            dismissButton = { TextButton(onClick = zvm::zrusitObnovu) { Text("Zrušit") } },
+            confirmButton = {
+                if (o.dopad.neodeslanychNavic == 0) TextButton(onClick = zvm::potvrditObnovu) { Text("Obnovit") }
+            },
+            dismissButton = {
+                TextButton(onClick = zvm::zrusitObnovu) { Text(if (o.dopad.neodeslanychNavic > 0) "Zavřít" else "Zrušit") }
+            },
         )
         null -> Unit
     }

@@ -10,6 +10,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import cz.eet.data.Pokladna
 import java.util.concurrent.TimeUnit
 
@@ -17,9 +19,18 @@ import java.util.concurrent.TimeUnit
 class EetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val g = applicationContext.graph
-        g.fronta.zpracovat()
-        g.planovac.naplanovat(zWorkeru = true)
-        g.notifikace.zkontrolovat() // tržba z fronty mohla být odmítnuta
+        // Opakování řídí fronta sama (odstupy v DB, tržba zůstává CEKA, dokud nemá POK), proto
+        // worker vždy končí úspěchem a další běh naplánuje podle nejbližšího pokusu. Neočekávaná
+        // chyba (např. databáze) nesmí zastavit plánování ani upozornění.
+        try {
+            g.fronta.zpracovat()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("EetWorker", "Průchod frontou selhal", e)
+        }
+        runCatching { g.planovac.naplanovat(zWorkeru = true) }
+        runCatching { g.notifikace.zkontrolovat() } // tržba z fronty mohla být odmítnuta
         return Result.success()
     }
 }

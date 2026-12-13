@@ -6,6 +6,7 @@ import cz.eet.core.EetCredentials
 import cz.eet.core.EetEnvironment
 import cz.eet.data.CertZaloha
 import cz.eet.data.CertifikatProvider
+import cz.eet.data.UlozisteCertifikatu
 import cz.eet.data.db.Subjekt
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -22,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * z Android Keystore). Původní .p12 si držíme proto, aby šel zálohovat zašifrovaný heslem
  * uživatele; z Keystore samotného by se exportovat nedal.
  */
-class CertStore(context: Context) : CertifikatProvider {
+class CertStore(context: Context) : CertifikatProvider, UlozisteCertifikatu {
     private val dir = File(context.filesDir, "certs").apply { mkdirs() }
     private val cache = ConcurrentHashMap<String, EetCredentials>()
 
@@ -49,9 +50,18 @@ class CertStore(context: Context) : CertifikatProvider {
         null
     }
 
-    fun smazat(alias: String) {
+    override fun smazat(alias: String) {
         cache.remove(alias)
         File(dir, "$alias.bin").delete()
+    }
+
+    override fun aliasy(): Set<String> =
+        dir.listFiles()?.map { it.name }?.filter { it.endsWith(".bin") }?.map { it.removeSuffix(".bin") }?.toSet().orEmpty()
+
+    /** Obnova ze zálohy: uloží certifikát pod jeho aliasem (viz ZalohaDb.obnovitVse). */
+    override fun ulozit(certifikat: CertZaloha) {
+        cache.remove(certifikat.alias)
+        ulozit(certifikat.alias, certifikat.p12, certifikat.heslo)
     }
 
     /** Certifikát pro zálohu (.p12 + heslo), nebo null, když soubor chybí či nejde dešifrovat. */
@@ -60,14 +70,6 @@ class CertStore(context: Context) : CertifikatProvider {
         CertZaloha(alias, p12, heslo)
     } catch (e: EetCertificateException) {
         null
-    }
-
-    /** Obnova ze zálohy: smaže všechny certifikáty a uloží ty ze zálohy pod jejich aliasy. */
-    fun nahraditVse(certifikaty: List<CertZaloha>) {
-        certifikaty.forEach { EetCredentials.fromPkcs12(it.p12, it.heslo) }
-        cache.clear()
-        dir.listFiles()?.forEach { it.delete() }
-        certifikaty.forEach { ulozit(it.alias, it.p12, it.heslo) }
     }
 
     override fun certifikat(subjekt: Subjekt): EetCredentials {
@@ -88,8 +90,14 @@ class CertStore(context: Context) : CertifikatProvider {
                 out.write(p12)
             }
         }.toByteArray()
-        File(dir, "$alias.bin").writeBytes(Trezor.zasifrovat(plain))
+        // Zápis přes dočasný soubor a přejmenování: po pádu uprostřed nezůstane poloviční certifikát.
+        val docasny = File(dir, "$alias.tmp")
+        docasny.writeBytes(Trezor.zasifrovat(plain))
         plain.fill(0)
+        if (!docasny.renameTo(File(dir, "$alias.bin"))) {
+            docasny.delete()
+            throw java.io.IOException("Certifikát se nepodařilo uložit.")
+        }
     }
 
     private fun surova(alias: String): Pair<CharArray, ByteArray> {

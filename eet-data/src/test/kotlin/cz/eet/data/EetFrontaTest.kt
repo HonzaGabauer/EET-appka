@@ -20,7 +20,9 @@ import kotlin.test.assertTrue
 
 class EetFrontaTest {
     private val clock = TestClock(Instant.parse("2027-02-01T09:15:30Z"))
-    private val db = novaDb()
+    private val dbADriver = novaDbSDriverem()
+    private val db = dbADriver.first
+    private val driver = dbADriver.second
     private val pokladna = Pokladna(db, clock)
     private val subjekt = pokladna.pridatSubjekt("Holičství", TestCerts.EIC, 24, "POKL1")
 
@@ -33,7 +35,10 @@ class EetFrontaTest {
         override suspend fun odeslat(prostredi: EetEnvironment, zprava: EetZprava): EetSpojeni {
             odeslane += prostredi to zprava
             cekej?.await()
-            return fronta.removeFirst()
+            return when (val r = fronta.removeFirst()) {
+                is EetSpojeni.Odpoved -> r.copy(telo = r.telo.replace(Odpovedi.UUID, zprava.uuidZpravy.toString()))
+                else -> r
+            }
         }
     }
 
@@ -77,9 +82,11 @@ class EetFrontaTest {
     @Test
     fun `testovaci POK a varovani se ulozi`() = runTest {
         val varovani = """<eet:Varovani kod_varov="1">EIC poplatnika v datove zprave se neshoduje s EIC v certifikatu</eet:Varovani>"""
-        val brana = FalesnaBrana(ok(Odpovedi.potvrzeni(test = true, varovani = varovani)))
+        val brana = FalesnaBrana(ok(Odpovedi.potvrzeni(pok = "d2da4752-a254-4dc1-a3f7-986a62bcf217-ff", test = true, varovani = varovani)))
         val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.KARTA)
-        val po = fronta(brana).odeslat(t.id)!!
+        val po = fronta(brana) { TestCerts.playground }.odeslat(t.id)!!
+        assertEquals(StavTrzby.ODESLANO, po.stavTrzby)
+        assertEquals(EetEnvironment.PLAYGROUND, brana.odeslane.single().first)
         assertEquals(1L, po.pok_test)
         assertEquals("1: EIC poplatnika v datove zprave se neshoduje s EIC v certifikatu", po.varovani)
     }
@@ -257,6 +264,107 @@ class EetFrontaTest {
         assertEquals(t.pristi_pokus_ms, pokladna.stavFronty().pristiPokusMs)
         fronta(FalesnaBrana(EetSpojeni.Selhalo("x"))).odeslat(t.id)
         assertEquals(clock.millis() + 60_000, pokladna.stavFronty().pristiPokusMs)
+    }
+
+    @Test
+    fun `po zmene DIC subjektu se starsi trzba nepodepise certifikatem jineho DIC`() = runTest {
+        val brana = FalesnaBrana(ok(Odpovedi.potvrzeni()))
+        val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        // Uživatel změní DIČ subjektu, ale certifikát zůstane (TestCerts patří k CZ1234567890).
+        pokladna.upravitSubjekt(subjekt, "Holičství", "CZ00000019", 24, "POKL1", null, false, Dph.VYCHOZI_SAZBY)
+        val nova = pokladna.evidovat(subjekt, 200, ZpusobPlatby.HOTOVE) // eic_popl = CZ00000019
+        assertEquals(TestCerts.EIC, pokladna.trzba(t.id)!!.eic_popl) // starší tržba si DIČ nese
+
+        val f = fronta(brana)
+        assertEquals(StavTrzby.CHYBA, f.odeslat(nova.id)!!.stavTrzby) // certifikát CZ1234567890 ≠ CZ00000019
+        assertContains(pokladna.trzba(nova.id)!!.posledni_chyba!!, "patří k DIČ CZ1234567890")
+        assertTrue(brana.odeslane.isEmpty())
+        assertEquals(StavTrzby.ODESLANO, f.odeslat(t.id)!!.stavTrzby) // stará tržba sedí s certifikátem
+    }
+
+    @Test
+    fun `odpoved s jinym uuid se nebere a trzba se posle znovu`() = runTest {
+        val brana = FalesnaBrana(
+            ok(Odpovedi.potvrzeni(uuid = "123e4567-e89b-42d3-a456-426655440000")),
+            ok(Odpovedi.potvrzeni()),
+        )
+        val f = fronta(brana)
+        val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        val po = f.odeslat(t.id)!!
+        assertEquals(StavTrzby.CEKA, po.stavTrzby)
+        assertNull(po.pok)
+        assertContains(po.posledni_chyba!!, "uuid_zpravy")
+        clock.posun(Duration.ofMinutes(1))
+        assertEquals(SouhrnFronty(1, 0, 0, 0), f.zpracovat())
+        assertContains(brana.odeslane[1].second.xml, "prvni_zaslani=\"false\"")
+    }
+
+    @Test
+    fun `odpoved bez uuid se prijme`() = runTest {
+        val f = fronta(FalesnaBrana(ok(Odpovedi.potvrzeni(uuid = null))))
+        val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        assertEquals(StavTrzby.ODESLANO, f.odeslat(t.id)!!.stavTrzby)
+    }
+
+    @Test
+    fun `testovaci POK z produkce neni platne potvrzeni`() = runTest {
+        val brana = FalesnaBrana(
+            ok(Odpovedi.potvrzeni(pok = "d2da4752-a254-4dc1-a3f7-986a62bcf217-ff", test = false)), // -ff bez atributu
+            ok(Odpovedi.potvrzeni(pok = "d2da4752-a254-4dc1-a3f7-986a62bcf217-02", test = true)),  // atribut test
+        )
+        val f = fronta(brana)
+        val a = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        val b = pokladna.evidovat(subjekt, 200, ZpusobPlatby.HOTOVE)
+        for (t in listOf(a, b)) {
+            val po = f.odeslat(t.id)!!
+            assertEquals(StavTrzby.CHYBA, po.stavTrzby)
+            assertNull(po.pok)
+            assertContains(po.posledni_chyba!!, "testovací potvrzení")
+        }
+    }
+
+    @Test
+    fun `ztracena odpoved po prijeti - dalsi pokus posle tutez trzbu`() = runTest {
+        // Server tržbu přijal, ale odpověď nedorazila (timeout). Tržba zůstane CEKA a další pokus
+        // pošle stejná data s prvni_zaslani=false – podle identity tržby to EET nepovažuje za novou.
+        val brana = FalesnaBrana(EetSpojeni.Selhalo("SocketTimeoutException"), ok(Odpovedi.potvrzeni()))
+        val f = fronta(brana)
+        val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        assertEquals(StavTrzby.CEKA, f.odeslat(t.id)!!.stavTrzby)
+        clock.posun(Duration.ofMinutes(1))
+        f.zpracovat()
+        assertEquals(StavTrzby.ODESLANO, pokladna.trzba(t.id)!!.stavTrzby)
+        val data = Regex("<eet:Data [^>]*>")
+        val (z1, z2) = brana.odeslane.map { it.second.xml }
+        assertEquals(data.find(z1)!!.value, data.find(z2)!!.value)
+        assertContains(z2, "prvni_zaslani=\"false\"")
+        assertEquals(1, pokladna.trzbyDne(Pokladna.den(clock.instant())).size) // žádná nová tržba
+    }
+
+    @Test
+    fun `vysledek se nezapise jine trzbe pod stejnym id (obnova behem odesilani)`() = runTest {
+        val brana = FalesnaBrana(ok(Odpovedi.potvrzeni())).apply { cekej = CompletableDeferred() }
+        val f = fronta(brana)
+        val t = pokladna.evidovat(subjekt, 100, ZpusobPlatby.HOTOVE)
+        val odeslani = async(start = CoroutineStart.UNDISPATCHED) { f.odeslat(t.id) } // visí v síti
+        // Mezitím obnova zálohy: pod stejným id je jiná tržba (jiná částka i číslo).
+        db.transaction {
+            db.trzbaQueries.smazatSubjektu(subjekt)
+            driver.execute(
+                null,
+                "INSERT INTO trzba (id, subjekt_id, eic_popl, id_jednotky, id_pokl, porad_cis, dat_trzby, dat_trzby_ms, den, castka, " +
+                    "zpusob_platby, pristi_pokus_ms, vytvoreno_ms) VALUES (${t.id}, $subjekt, '${TestCerts.EIC}', 24, 'POKL1', 'Z1-1', " +
+                    "'${t.dat_trzby}', ${t.dat_trzby_ms}, '${t.den}', 999, 'HOTOVE', 0, 0)",
+                0,
+            )
+        }
+        val jina = db.trzbaQueries.podleId(t.id).executeAsOne()
+        assertEquals("Z1-1", jina.porad_cis)
+        brana.cekej!!.complete(Unit)
+        odeslani.await()
+        val po = db.trzbaQueries.podleId(t.id).executeAsOne()
+        assertEquals(StavTrzby.CEKA, po.stavTrzby) // POK původní tržby jiné tržbě nepatří
+        assertNull(po.pok)
     }
 
     @Test

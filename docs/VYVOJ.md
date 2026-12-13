@@ -92,11 +92,54 @@ zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](play/RE
   - na Google Drive do skryté složky appky (`appDataFolder`, scope `drive.appdata`), ručně
     i denně (WorkManager, jen se sítí).
 
-  Obnova nahradí všechna data v telefonu. Pořadová čísla se ale nesmí opakovat:
+  Obnova nahradí všechna data v telefonu (slučování se nedělá). Když jsou v telefonu neodeslané
+  (čekající nebo odmítnuté) tržby, které v záloze nejsou, obnova **nejde** – nejdřív je třeba je
+  odeslat (kontrola i uvnitř transakce obnovy). Postup (`ZalohaDb.obnovitVse`, `ZalohaSluzba.obnovit`):
+  1. celá záloha se ověří dřív, než se cokoli změní: verze, tabulky, každý certifikát jde otevřít
+     svým heslem;
+  2. potvrzovací dialog ukáže dopad: kolik (už odeslaných) tržeb v telefonu v záloze není (shoda
+     podle identity tržby) a smaže se; s neodeslanými tlačítko „Obnovit“ chybí; a subjekty,
+     jejichž certifikát v záloze chybí (po obnově jsou bez certifikátu, ne s odkazem na chybějící soubor);
+  3. současná data se uloží do pojistky `files/zaloha-pred-obnovou.bin` (zašifrovaná heslem obnovované
+     zálohy) – vrátit je jde tlačítkem „Vrátit data před obnovou“;
+  4. certifikáty ze zálohy se uloží vedle stávajících, databáze se nahradí v jedné transakci a
+     teprve pak se smažou certifikáty, na které nic neodkazuje. Při chybě se přidané certifikáty
+     smažou a databáze zůstane beze změny. Vytvoření a obnova zálohy neběží souběžně; výsledek
+     odeslání, který dorazí až po obnově, se zapíše jen k téže tržbě (stejné id i identita).
+
+  Pořadová čísla se nesmí opakovat:
   - když telefon tutéž pokladnu se stejnou řadou zná, řada pokračuje vyšším z obou čísel,
   - jinak (nový telefon, přeinstalace) začne nová řada `Z<rrMMddHHmmss>-1`, protože starší
     záloha neví, která čísla mezitím odešla z jiného zařízení. Uživatel to uvidí v hlášce po obnově.
     Variabilní symbol QR platby se pak neuvádí (musí být jen číslice), číslo je ve zprávě pro příjemce.
+
+  Záloha, ve které chybí certifikát některého subjektu (soubor nejde přečíst), se nahraje, ale
+  hlásí se jako neúplná (Nastavení i hláška). Když denní záloha 3 dny neprojde, přijde notifikace.
+  **Historie na Drive:** každá záloha je nový soubor `eet-zaloha.bin` s popisem zařízení
+  (`description`) a náhodným id instalace (`appProperties.zarizeni`). Po úspěšném nahrání se smažou
+  nejstarší zálohy *téhož zařízení* nad 7 (`DriveZaloha.HISTORIE`); když nahrání selže, nic se
+  nesmaže, a když selže mazání, dočistí se příště. Dva telefony na jednom účtu si zálohy nemažou.
+  Starý přepisovaný soubor z verzí ≤ 1.0.2 (bez id zařízení) zůstane a jde obnovit. Při obnově se
+  ukáže seznam záloh (datum, zařízení, velikost).
+
+### Fronta odesílání – pravidla
+
+- Tržba nese údaje z doby evidence (DIČ, jednotka, pokladna, číslo, datum, částka) a s nimi se posílá
+  při každém pokusu. Certifikát, jehož DIČ (CN) nesedí s `eic_popl` tržby, ji nepodepíše – tržba
+  skončí jako odmítnutá s vysvětlením (EET by ji jinak přijala jen s varováním 1). Výměna certifikátu
+  téhož DIČ (třeba po vypršení) funguje bez omezení.
+- Odpověď s jiným `uuid_zpravy` než odeslaná zpráva se nebere a pokus se zopakuje. Když uuid
+  v odpovědi chybí, nejde to ověřit a odpověď se přijme.
+- POK končící `-ff` nebo `test="true"` je testovací. Na playgroundu se uloží s příznakem; z produkce
+  (podle vydavatele certifikátu) to není platné potvrzení → tržba je odmítnutá a uživatel ji pošle znovu.
+- Ztracená odpověď (server tržbu přijal, klient se to nedozvěděl): tržba zůstane čekat a další pokus
+  pošle stejná data s `prvni_zaslani="false"` – podle identity tržby je to totéž, ne nová tržba.
+  *Nejasné ze specifikace:* zda EET při opakovaném zaslání vrátí původní POK, nebo nový.
+- Pověření (`eic_poverujiciho`) appka nepodporuje – posílá vždy jen za DIČ subjektu.
+- QR platba: „Zaplaceno“ jde jen s platným QR kódem a tržba dostane přesně to pořadové číslo,
+  které je ve zprávě pro příjemce (jinak se neuloží). Připsání peněz appka neověřuje.
+- Evidence na pokladně: částka se smaže až po uložení tržby; když uložení selže („Neuloženo“),
+  zůstane na displeji. Pruh s lhůtami 24/48 h se přepočítává každou minutu i bez změny dat.
 
 #### Google Drive – registrace OAuth klienta (jednou, udělá vlastník projektu)
 

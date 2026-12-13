@@ -63,7 +63,8 @@ class ZalohaTest {
         p1.nastavitCertifikat(s, "cert-1", Instant.parse("2028-01-01T00:00:00Z"))
         val a = p1.evidovat(s, 25_050, ZpusobPlatby.HOTOVE)
         p1.stornovat(a.id)
-        val zaloha = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(db1, d1).export(), emptyList())
+        val cert = CertZaloha("cert-1", byteArrayOf(1), "h".toCharArray()) // certifikát je v záloze → alias zůstane
+        val zaloha = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(db1, d1).export(), listOf(cert))
         val data = ZalohaFormat.zasifrovat(zaloha, heslo, iterace = 10_000)
 
         val (db2, d2) = novaDbSDriverem()
@@ -109,11 +110,13 @@ class ZalohaTest {
         // Záloha z B obnovená zpět na B: stejná řada → pokračuje se, nic se nemění.
         val zB = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(dbB, dB).export(), emptyList())
         b.evidovat(s, 100, ZpusobPlatby.HOTOVE)
+        dbB.vseOdeslano()
         assertEquals(emptyList(), ZalohaDb(dbB, dB, clock).obnovit(zB))
         assertEquals("Z270201120000-5", b.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis)
 
         // Záloha z B obnovená na A (A má jinou řadu té pokladny) → zase nová řada.
         clock.posun(java.time.Duration.ofMinutes(1))
+        dbA.vseOdeslano()
         assertEquals(listOf("Holičství"), ZalohaDb(dbA, dA, clock).obnovit(zB))
         assertEquals("Z270201120100-1", a.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis)
     }
@@ -152,55 +155,104 @@ class ZalohaTest {
         p.evidovat(s, 100, ZpusobPlatby.HOTOVE)
         val stara = ZalohaObsah(EetDatabase.Schema.version, Instant.now(), ZalohaDb(db, d).export(), emptyList())
         repeat(3) { p.evidovat(s, 100, ZpusobPlatby.HOTOVE) }
+        db.vseOdeslano()
         ZalohaDb(db, d).obnovit(stara)
         assertEquals(1, p.trzbyDne(Pokladna.den(Instant.now())).size)
         assertEquals("5", p.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis)
     }
 
-    @Test
-    fun `Drive - zalozeni, prepsani a stazeni`() = runTest {
-        val pozadavky = mutableListOf<String>()
-        var existuje = false
+    /** Falešný Drive v paměti: soubory (id → metadata JSON, data), počítá mazání. */
+    private class FalesnyDrive {
+        val soubory = LinkedHashMap<String, Pair<String, ByteArray>>()
+        var cas = Instant.parse("2027-02-01T10:00:00Z")
+        var smazano = 0
+        var mazaniSelze = false
+        var nahraniSelze = false
+        private var dalsi = 1
+
+        fun pridat(meta: String, data: ByteArray): String {
+            val id = "F${dalsi++}"
+            cas = cas.plusSeconds(60)
+            soubory[id] = """{"id":"$id","modifiedTime":"$cas","size":"${data.size}"$meta}""" to data
+            return id
+        }
+
         val engine = MockEngine { req ->
             assertEquals("Bearer tok", req.headers["Authorization"])
-            pozadavky += "${req.method.value} ${req.url.encodedPath}"
             val json = headersOf("Content-Type", "application/json")
             when {
-                req.method == HttpMethod.Get && req.url.parameters["alt"] == "media" -> respond(byteArrayOf(9, 8, 7), HttpStatusCode.OK)
+                req.method == HttpMethod.Get && req.url.parameters["alt"] == "media" ->
+                    respond(soubory.getValue(req.url.encodedPath.substringAfterLast('/')).second, HttpStatusCode.OK)
                 req.method == HttpMethod.Get -> {
                     assertEquals("appDataFolder", req.url.parameters["spaces"])
-                    respond(if (existuje) """{"files":[{"id":"F1","modifiedTime":"2027-02-01T10:00:00.000Z","size":"3"}]}""" else """{"files":[]}""", HttpStatusCode.OK, json)
+                    // Drive vrací pole v libovolném pořadí – appka si zálohy seřadí sama.
+                    respond("""{"files":[${soubory.values.reversed().joinToString(",") { it.first }}]}""", HttpStatusCode.OK, json)
                 }
                 req.method == HttpMethod.Post -> {
+                    if (nahraniSelze) return@MockEngine respond("", HttpStatusCode.ServiceUnavailable)
                     assertEquals("multipart", req.url.parameters["uploadType"])
-                    val telo = String(req.body.toByteArray(), Charsets.ISO_8859_1)
+                    val telo = String(req.body.toByteArray(), Charsets.UTF_8)
                     assertTrue(telo.contains(""""parents":["appDataFolder"]"""))
-                    existuje = true
-                    respond("""{"id":"F1","modifiedTime":"2027-02-01T10:00:00.000Z"}""", HttpStatusCode.OK, json)
+                    val popis = Regex("\"description\":\"((?:[^\"\\\\]|\\\\.)*)\"").find(telo)!!.groupValues[1]
+                    val zar = Regex("\"zarizeni\":\"([^\"]*)\"").find(telo)!!.groupValues[1]
+                    val data = telo.substringAfter("application/octet-stream\r\n\r\n").substringBefore("\r\n--").toByteArray()
+                    val id = pridat(""","description":"$popis","appProperties":{"zarizeni":"$zar"}""", data)
+                    respond("""{"id":"$id","modifiedTime":"$cas"}""", HttpStatusCode.OK, json)
                 }
-                req.method == HttpMethod.Patch -> {
-                    assertContentEquals(byteArrayOf(4, 5), req.body.toByteArray())
-                    respond("""{"id":"F1","modifiedTime":"2027-02-02T10:00:00.000Z"}""", HttpStatusCode.OK, json)
+                req.method == HttpMethod.Delete -> {
+                    if (mazaniSelze) return@MockEngine respond("", HttpStatusCode.InternalServerError)
+                    soubory.remove(req.url.encodedPath.substringAfterLast('/'))
+                    smazano++
+                    respond("", HttpStatusCode.NoContent)
                 }
                 else -> error("neočekávané ${req.method}")
             }
         }
-        val drive = DriveZaloha(HttpClient(engine)) { "tok" }
-        assertNull(drive.najit())
-        assertEquals("F1", drive.nahrat(byteArrayOf(1, 2, 3)).id)
-        assertEquals(Instant.parse("2027-02-02T10:00:00Z"), drive.nahrat(byteArrayOf(4, 5)).zmeneno)
-        val f = drive.najit()!!
-        assertEquals(3L, f.velikost)
-        assertContentEquals(byteArrayOf(9, 8, 7), drive.stahnout(f))
-        assertEquals(
-            listOf(
-                "GET /drive/v3/files",
-                "GET /drive/v3/files", "POST /upload/drive/v3/files",
-                "GET /drive/v3/files", "PATCH /upload/drive/v3/files/F1",
-                "GET /drive/v3/files", "GET /drive/v3/files/F1",
-            ),
-            pozadavky,
-        )
+    }
+
+    @Test
+    fun `Drive - historie 7 zaloh kazdeho zarizeni, starsi format zustane`() = runTest {
+        val fd = FalesnyDrive()
+        val legacy = fd.pridat("", byteArrayOf(1)) // záloha starší verze (bez zařízení)
+        val drive = DriveZaloha(HttpClient(fd.engine)) { "tok" }
+        repeat(2) { drive.nahrat(byteArrayOf(2), "Telefon B", "bbbb") }
+        repeat(9) { drive.nahrat(byteArrayOf(3, it.toByte()), "Samsung \"A\"", "aaaa") }
+
+        val seznam = drive.seznam()
+        assertEquals(7, seznam.count { it.idZarizeni == "aaaa" })
+        assertEquals(2, seznam.count { it.idZarizeni == "bbbb" })
+        assertTrue(seznam.any { it.id == legacy && it.idZarizeni == null && it.zarizeni == null })
+        assertEquals(seznam.sortedByDescending { it.zmeneno }, seznam) // nejnovější napřed
+        val nejnovejsi = drive.najit()!!
+        assertEquals("Samsung \"A\"", nejnovejsi.zarizeni)
+        assertContentEquals(byteArrayOf(3, 8), drive.stahnout(nejnovejsi))
+        assertEquals(2, fd.smazano)
+    }
+
+    @Test
+    fun `Drive - chyba mazani stare zalohy neshodi novou`() = runTest {
+        val fd = FalesnyDrive()
+        val drive = DriveZaloha(HttpClient(fd.engine)) { "tok" }
+        repeat(7) { drive.nahrat(byteArrayOf(1), "A", "aaaa") }
+        fd.mazaniSelze = true
+        val nova = drive.nahrat(byteArrayOf(2), "A", "aaaa")
+        assertEquals(8, drive.seznam().size) // smaže se příště
+        assertEquals(nova.id, drive.najit()!!.id)
+        fd.mazaniSelze = false
+        drive.nahrat(byteArrayOf(3), "A", "aaaa")
+        assertEquals(7, drive.seznam().size)
+    }
+
+    @Test
+    fun `Drive - vypadek pri nahravani nic nesmaze`() = runTest {
+        val fd = FalesnyDrive()
+        val drive = DriveZaloha(HttpClient(fd.engine)) { "tok" }
+        repeat(7) { drive.nahrat(byteArrayOf(1), "A", "aaaa") }
+        fd.nahraniSelze = true
+        val e = assertFailsWith<ZalohaException> { drive.nahrat(byteArrayOf(2), "A", "aaaa") }
+        assertTrue(e.message!!.contains("503"))
+        assertEquals(7, drive.seznam().size)
+        assertEquals(0, fd.smazano)
     }
 
     @Test
@@ -208,4 +260,5 @@ class ZalohaTest {
         val drive = DriveZaloha(HttpClient(MockEngine { respond("", HttpStatusCode.Unauthorized) })) { "x" }
         assertFailsWith<DriveAutorizaceException> { drive.najit() }
     }
+
 }

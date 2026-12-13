@@ -125,11 +125,13 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
     val zpusoby = if (s.bereKarty) ZPUSOBY else ZPUSOBY.filter { it.first != ZpusobPlatby.KARTA }
     val zpusobTed = zpusob.takeIf { z -> zpusoby.any { it.first == z } } ?: ZpusobPlatby.HOTOVE
 
-    fun evidovat() {
+    fun evidovat(ocekavanePoradCis: String? = null) {
         if (celkem <= 0) return
-        vm.evidovat(celkem, zpusobTed, if (vicSazeb) casti else emptyList())
-        text = ""
-        rozpisText = ""
+        // Částka se smaže až po uložení tržby – když se uložit nepodaří, zůstane na displeji.
+        vm.evidovat(celkem, zpusobTed, if (vicSazeb) casti else emptyList(), s.id, ocekavanePoradCis) {
+            text = ""
+            rozpisText = ""
+        }
     }
 
     fun pridatDoRozpisu() {
@@ -293,7 +295,11 @@ fun PokladnaScreen(vm: AppViewModel, modifier: Modifier, otevritSubjekt: (Long?)
                     Text("Tržba se zaeviduje až po potvrzení, že platba proběhla.")
                 }
             },
-            confirmButton = { TextButton(onClick = { potvrditQr = false; evidovat() }) { Text("Zaplaceno") } },
+            // Bez platného QR kódu nejde platbu potvrdit (zákazník neměl podle čeho platit).
+            // Tržba dostane přesně to číslo, které je ve zprávě pro příjemce; jinak se neuloží.
+            confirmButton = {
+                TextButton(onClick = { potvrditQr = false; evidovat(poradCis) }, enabled = spayd != null && !odesilani) { Text("Zaplaceno") }
+            },
             dismissButton = { TextButton(onClick = { potvrditQr = false }) { Text("Zrušit") } },
         )
     }
@@ -400,7 +406,11 @@ private fun VysledekKarta(v: VysledekEvidence, kompakt: Boolean, zavrit: () -> U
             barvaCeka(), Icons.Filled.Schedule, "Uloženo, čeká na odeslání",
             listOfNotNull(kratkyDuvod(v.duvod), "Odešle se automaticky, jakmile bude EET dostupná.").joinToString("\n"),
         )
-        is VysledekEvidence.Chyba -> Ctverice(MaterialTheme.colorScheme.error, Icons.Filled.Error, "Chyba", v.text)
+        is VysledekEvidence.Chyba -> Ctverice(
+            MaterialTheme.colorScheme.error, Icons.Filled.Error, "Uloženo, EET tržbu odmítla",
+            v.text + "\nOpravte nastavení a tržbu odešlete znovu z přehledu tržeb.",
+        )
+        is VysledekEvidence.Neulozeno -> Ctverice(MaterialTheme.colorScheme.error, Icons.Filled.Error, "Neuloženo", v.text)
         is VysledekEvidence.Ukazka -> Ctverice(
             MaterialTheme.colorScheme.onSurfaceVariant, Icons.Filled.Info, "Ukázka – neodesláno",
             "Ukázkový subjekt: tržba se uložila jen v telefonu, nikam se neposlala a nemá POK.",
@@ -410,7 +420,8 @@ private fun VysledekKarta(v: VysledekEvidence, kompakt: Boolean, zavrit: () -> U
         is VysledekEvidence.Odeslano -> v.poradCis
         is VysledekEvidence.Ceka -> v.poradCis
         is VysledekEvidence.Ukazka -> v.poradCis
-        is VysledekEvidence.Chyba -> null
+        is VysledekEvidence.Chyba -> v.poradCis
+        is VysledekEvidence.Neulozeno -> null
     }
     Card(
         onClick = zavrit,

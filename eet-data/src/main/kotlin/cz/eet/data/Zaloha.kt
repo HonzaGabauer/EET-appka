@@ -30,6 +30,30 @@ public class Tabulka(public val sloupce: List<String>, public val radky: List<Li
 /** Certifikát subjektu v záloze – .p12 a jeho heslo; [alias] odpovídá `subjekt.cert_alias`. */
 public class CertZaloha(public val alias: String, public val p12: ByteArray, public val heslo: CharArray)
 
+/**
+ * Úložiště certifikátů platformy (Android: [CertStore] v appce) – pro atomickou obnovu zálohy
+ * v [ZalohaDb.obnovitVse].
+ */
+public interface UlozisteCertifikatu {
+    /** Aliasy všech uložených certifikátů. */
+    public fun aliasy(): Set<String>
+
+    /** Uloží (nebo přepíše) certifikát pod jeho aliasem. */
+    public fun ulozit(certifikat: CertZaloha)
+
+    public fun smazat(alias: String)
+}
+
+/** Co obnova zálohy změní – ukazuje se před potvrzením. */
+public data class DopadObnovy(
+    /** Tržby v telefonu, které v záloze nejsou (obnova je smaže). */
+    val trzebNavic: Int,
+    /** Z nich neodeslané (čeká / odmítnutá) – ještě nemají POK. */
+    val neodeslanychNavic: Int,
+    /** Subjekty ze zálohy, jejichž certifikát v záloze chybí (po obnově ho bude třeba nahrát znovu). */
+    val bezCertifikatu: List<String>,
+)
+
 /** Celý obsah zálohy před zašifrováním. */
 public class ZalohaObsah(
     public val schema: Long,
@@ -201,7 +225,72 @@ public class ZalohaDb(
     }
 
     /**
-     * Smaže všechna data a nahradí je zálohou (v jedné transakci).
+     * Co obnova [obsah] udělá s daty v telefonu: které tržby z telefonu v záloze nejsou (shoda podle
+     * identity tržby `eic_popl|id_jednotky|id_pokl|porad_cis|dat_trzby|castka`) a kterým subjektům
+     * chybí certifikát. Nic nemění.
+     */
+    public fun dopad(obsah: ZalohaObsah): DopadObnovy {
+        val vZaloze = obsah.tabulky["trzba"]?.let { t ->
+            val i = IDENTITA.map { t.sloupce.indexOf(it) }
+            if (i.any { it < 0 }) emptySet() else t.radky.map { r -> i.joinToString("|") { r[it].orEmpty() } }.toSet()
+        }.orEmpty()
+        val navic = db.trzbaQueries.vsechny().executeAsList().filter { it.stav != "UKAZKA" && it.identita() !in vZaloze }
+        return DopadObnovy(
+            trzebNavic = navic.size,
+            neodeslanychNavic = navic.count { it.stav == "CEKA" || it.stav == "CHYBA" },
+            bezCertifikatu = subjektyBezCertifikatu(obsah).map { it.second },
+        )
+    }
+
+    /**
+     * Ověří celou zálohu dřív, než se cokoli změní: verzi, tabulky a sloupce, certifikáty (.p12 jde
+     * otevřít uloženým heslem). Vyhodí [ZalohaException] s popisem pro uživatele.
+     */
+    public fun zkontrolovat(obsah: ZalohaObsah) {
+        if (obsah.schema > EetDatabase.Schema.version) {
+            throw ZalohaException("Zálohu vytvořila novější verze appky – appku aktualizujte.")
+        }
+        for (tabulka in TABULKY) {
+            val t = obsah.tabulky[tabulka] ?: throw ZalohaException("Záloha je neúplná (chybí tabulka $tabulka).")
+            if ("id" !in t.sloupce || t.radky.any { it.size != t.sloupce.size }) throw ZalohaException("Záloha je poškozená ($tabulka).")
+        }
+        obsah.certifikaty.forEach { c ->
+            try {
+                cz.eet.core.EetCredentials.fromPkcs12(c.p12, c.heslo)
+            } catch (e: cz.eet.core.EetCertificateException) {
+                throw ZalohaException("Certifikát v záloze nejde otevřít (${e.message}). Data se neobnovila.", e)
+            }
+        }
+    }
+
+    /**
+     * Obnoví databázi i certifikáty tak, aby se při chybě nic nezměnilo:
+     * 1. ověří celou zálohu ([zkontrolovat]),
+     * 2. uloží certifikáty ze zálohy vedle stávajících (alias je náhodný a obsah pod ním se nemění),
+     * 3. v jedné transakci nahradí databázi ([obnovit]),
+     * 4. teprve pak smaže certifikáty, na které už žádný subjekt neodkazuje.
+     *
+     * Když selže 2. nebo 3., certifikáty přidané v kroku 2 se smažou a databáze zůstane, jak byla.
+     * Když proces skončí uprostřed, zůstanou nanejvýš nepoužité soubory certifikátů navíc.
+     */
+    public fun obnovitVse(obsah: ZalohaObsah, uloziste: UlozisteCertifikatu): List<String> {
+        zkontrolovat(obsah)
+        val puvodni = uloziste.aliasy()
+        val pridane = obsah.certifikaty.map { it.alias }.filter { it !in puvodni }
+        val noveRady = try {
+            obsah.certifikaty.forEach(uloziste::ulozit)
+            obnovit(obsah)
+        } catch (e: Exception) {
+            pridane.forEach { runCatching { uloziste.smazat(it) } }
+            throw e as? ZalohaException ?: ZalohaException("Obnova selhala, data v telefonu zůstala beze změny (${e.message}).", e)
+        }
+        val pouzite = db.subjektQueries.vsechny().executeAsList().mapNotNull { it.cert_alias }.toSet()
+        (uloziste.aliasy() - pouzite).forEach { runCatching { uloziste.smazat(it) } }
+        return noveRady
+    }
+
+    /**
+     * Smaže všechna data a nahradí je zálohou (v jedné transakci). Certifikáty řeší [obnovitVse].
      *
      * Pořadová čísla se nesmí opakovat, ale záloha může být starší než poslední odeslaná tržba
      * (třeba z jiného telefonu). Proto:
@@ -210,13 +299,22 @@ public class ZalohaDb(
      * - jinak (nový telefon, přeinstalace) se založí nová řada `Z<rrMMddHHmmss>-1`; číslo, které
      *   mezitím odešlo z jiného zařízení, tak nikdy nedostane jiná tržba.
      *
-     * Vrací názvy subjektů, kterým začala nová řada (pro upozornění uživatele).
+     * Když jsou v telefonu neodeslané (čekající nebo odmítnuté) tržby, které v záloze nejsou, obnova
+     * se odmítne – smazaly by se a už by se neodeslaly. Nejdřív je třeba je odeslat.
+     *
+     * Subjekt, jehož certifikát v záloze chybí, je po obnově bez certifikátu (ne s odkazem na
+     * neexistující soubor). Vrací názvy subjektů, kterým začala nová řada (pro upozornění uživatele).
      */
     public fun obnovit(obsah: ZalohaObsah): List<String> {
         if (obsah.schema > EetDatabase.Schema.version) {
             throw ZalohaException("Zálohu vytvořila novější verze appky – appku aktualizujte.")
         }
+        val bezCertifikatu = subjektyBezCertifikatu(obsah).map { it.first }.toSet()
         return db.transactionWithResult {
+            // Neodeslané tržby, které v záloze nejsou, by obnova smazala a už by se neodeslaly.
+            // Kontrola je uvnitř transakce, aby ji nepředběhla tržba uložená mezi náhledem a obnovou.
+            val neodeslane = dopad(obsah).neodeslanychNavic
+            if (neodeslane > 0) throw ZalohaException(zakazanoNeodeslane(neodeslane))
             val puvodniRady = db.subjektQueries.vsechny().executeAsList()
             TABULKY.reversed().forEach { driver.execute(null, "DELETE FROM $it", 0) }
             TABULKY.forEach { tabulka ->
@@ -234,6 +332,7 @@ public class ZalohaDb(
             val novaRada = novaRada(clock.instant())
             val nove = mutableListOf<String>()
             db.subjektQueries.vsechny().executeAsList().forEach { s ->
+                if (s.id.toString() in bezCertifikatu) db.subjektQueries.nastavitCertifikat(null, null, s.id)
                 val mistni = puvodniRady.firstOrNull {
                     it.dic == s.dic && it.id_jednotky == s.id_jednotky && it.id_pokl == s.id_pokl &&
                         it.rada_porad_cis == s.rada_porad_cis
@@ -249,6 +348,18 @@ public class ZalohaDb(
         }.also { driver.notifyListeners(*TABULKY.toTypedArray()) }
     }
 
+    /** (id, název) subjektů ze zálohy, které mají `cert_alias`, ale certifikát v záloze není. */
+    private fun subjektyBezCertifikatu(obsah: ZalohaObsah): List<Pair<String, String>> {
+        val t = obsah.tabulky["subjekt"] ?: return emptyList()
+        val iId = t.sloupce.indexOf("id")
+        val iNazev = t.sloupce.indexOf("nazev")
+        val iAlias = t.sloupce.indexOf("cert_alias")
+        if (iId < 0 || iAlias < 0) return emptyList()
+        val aliasy = obsah.certifikaty.map { it.alias }.toSet()
+        return t.radky.filter { r -> r[iAlias] != null && r[iAlias] !in aliasy }
+            .map { r -> r[iId].orEmpty() to (if (iNazev >= 0) r[iNazev].orEmpty() else "?") }
+    }
+
     private fun sloupce(tabulka: String): List<String> =
         driver.executeQuery(null, "PRAGMA table_info($tabulka)", { c ->
             val out = mutableListOf<String>()
@@ -259,6 +370,14 @@ public class ZalohaDb(
     public companion object {
         /** Pořadí kvůli cizím klíčům: nejdřív subjekty, pak tržby. */
         public val TABULKY: List<String> = listOf("subjekt", "trzba")
+
+        /** Proč obnova nejde (pro uživatele). */
+        public fun zakazanoNeodeslane(pocet: Int): String =
+            "Obnova nejde: v telefonu jsou neodeslané tržby ($pocet), které v záloze nejsou – obnova by je smazala " +
+                "a už by se neodeslaly. Nejdřív je odešlete (Tržby → Odeslat znovu), pak zálohu obnovte."
+
+        /** Sloupce, které tvoří identitu tržby (pořadí jako ve specifikaci). */
+        private val IDENTITA = listOf("eic_popl", "id_jednotky", "id_pokl", "porad_cis", "dat_trzby", "castka")
 
         /** Předpona nové řady pořadových čísel, např. `Z270201101530-` (max. 25 znaků i s číslem). */
         public fun novaRada(cas: Instant, zona: ZoneId = ZoneId.of("Europe/Prague")): String =

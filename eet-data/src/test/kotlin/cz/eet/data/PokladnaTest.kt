@@ -193,4 +193,35 @@ class PokladnaTest {
         assertNull(pokladna.smazatSubjekt(u))
         assertNull(pokladna.subjekt(u))
     }
+
+    @Test
+    fun `QR - trzba dostane jen cislo ze zpravy pro prijemce`() {
+        val ocekavane = pokladna.subjekt(holic)!!.dalsiPoradCis
+        pokladna.evidovat(holic, 100, ZpusobPlatby.HOTOVE) // mezitím jiná tržba číslo spotřebovala
+        val e = assertFailsWith<EetValidationException> { pokladna.evidovat(holic, 500, ZpusobPlatby.QR, ocekavanePoradCis = ocekavane) }
+        assertTrue(e.message!!.contains("neuložila"))
+        assertEquals("2", pokladna.subjekt(holic)!!.dalsiPoradCis) // číslo se nespotřebovalo
+        val ok = pokladna.evidovat(holic, 500, ZpusobPlatby.QR, ocekavanePoradCis = "2")
+        assertEquals("2", ok.porad_cis)
+        // Druhé potvrzení téže QR platby (dvojí klepnutí) neuloží druhou tržbu.
+        assertFailsWith<EetValidationException> { pokladna.evidovat(holic, 500, ZpusobPlatby.QR, ocekavanePoradCis = "2") }
+        assertEquals(2, pokladna.trzbyDne(Pokladna.den(clock.instant()), holic).size)
+    }
+
+    @Test
+    fun `zimni cas - dve trzby ve zdvojene hodine`() {
+        clock.ted = Instant.parse("2027-10-31T00:30:00Z") // 02:30 letního času
+        val a = pokladna.evidovat(holic, 100, ZpusobPlatby.HOTOVE)
+        clock.ted = Instant.parse("2027-10-31T01:30:00Z") // 02:30 zimního času
+        val b = pokladna.evidovat(holic, 200, ZpusobPlatby.HOTOVE)
+        assertEquals("2027-10-31T02:30:00+02:00", a.dat_trzby)
+        assertEquals("2027-10-31T02:30:00+01:00", b.dat_trzby)
+        assertEquals(a.den, b.den)
+        assertEquals(listOf(b.id, a.id), pokladna.trzbyDne(LocalDate.of(2027, 10, 31), holic).map { it.id })
+        // Lhůty počítáme z okamžiku, ne z místního času: 23 h po první tržbě ještě nevaruje.
+        clock.ted = Instant.parse("2027-10-31T23:30:00Z")
+        assertFalse(pokladna.stavFronty().varovat)
+        clock.ted = Instant.parse("2027-11-01T00:30:00Z")
+        assertTrue(pokladna.stavFronty().varovat)
+    }
 }

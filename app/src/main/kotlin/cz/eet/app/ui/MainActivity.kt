@@ -128,6 +128,10 @@ private fun Aplikace(vm: AppViewModel, cil: Intent?, cilHotovo: () -> Unit) {
                 editor = null
                 zalozka = Zalozka.POKLADNA
             }
+            Notifikace.Cil.NASTAVENI.name -> {
+                editor = null
+                zalozka = Zalozka.NASTAVENI
+            }
         }
         cilHotovo()
     }

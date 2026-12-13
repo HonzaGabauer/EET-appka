@@ -12,7 +12,9 @@ import cz.eet.app.ZalohaWorker
 import cz.eet.app.graph
 import cz.eet.core.EetCertificateException
 import cz.eet.data.CsvExport
+import cz.eet.data.DopadObnovy
 import cz.eet.data.DriveAutorizaceException
+import cz.eet.data.DriveSoubor
 import cz.eet.data.ZalohaException
 import cz.eet.data.ZalohaObsah
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,10 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
     private val _maHeslo = MutableStateFlow(g.zaloha.maHeslo())
     val maHeslo: StateFlow<Boolean> = _maHeslo.asStateFlow()
 
+    private val _maPojistku = MutableStateFlow(g.zaloha.maPojistku())
+    /** V telefonu je pojistka dat z doby před poslední obnovou. */
+    val maPojistku: StateFlow<Boolean> = _maPojistku.asStateFlow()
+
     private val _pracuji = MutableStateFlow<String?>(null)
     /** Popis probíhající operace (null = nic neběží). */
     val pracuji: StateFlow<String?> = _pracuji.asStateFlow()
@@ -49,10 +55,12 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
     private var poSouhlasu: (suspend () -> Unit)? = null
 
     sealed class Obnova {
+        /** Zálohy na Google Drive – uživatel vybere, kterou obnovit. */
+        class VyberDrive(val zalohy: List<DriveSoubor>) : Obnova()
         /** Záloha stažená/načtená, čeká se na heslo. */
         class Heslo(val data: ByteArray, val chyba: String? = null) : Obnova()
-        /** Rozšifrováno, čeká se na potvrzení přepsání dat. */
-        class Potvrdit(val obsah: ZalohaObsah, val heslo: CharArray) : Obnova()
+        /** Rozšifrováno, čeká se na potvrzení přepsání dat; [dopad] = co obnova v telefonu smaže. */
+        class Potvrdit(val obsah: ZalohaObsah, val heslo: CharArray, val dopad: DopadObnovy) : Obnova()
     }
 
     private val _obnova = MutableStateFlow<Obnova?>(null)
@@ -97,10 +105,10 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun ulozitDoSouboru(uri: Uri) = prace("Vytvářím zálohu…") {
-        val data = g.zaloha.vytvorit()
-        getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(data) }
+        val v = g.zaloha.vytvorit()
+        getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(v.data) }
             ?: throw IOException("Soubor nejde zapsat.")
-        _hlaska.value = "Záloha uložena do souboru."
+        _hlaska.value = "Záloha uložena do souboru." + (v.upozorneni?.let { " Pozor: $it" } ?: "")
     }
 
     fun nacistZeSouboru(uri: Uri) = prace("Načítám zálohu…") {
@@ -115,7 +123,8 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
         val o = _obnova.value as? Obnova.Heslo ?: return
         prace("Ověřuji heslo…") {
             try {
-                _obnova.value = Obnova.Potvrdit(g.zaloha.rozsifrovat(o.data, heslo.toCharArray()), heslo.toCharArray())
+                val obsah = g.zaloha.rozsifrovat(o.data, heslo.toCharArray())
+                _obnova.value = Obnova.Potvrdit(obsah, heslo.toCharArray(), g.zaloha.dopad(obsah))
             } catch (e: ZalohaException) {
                 _obnova.value = Obnova.Heslo(o.data, e.message)
             }
@@ -126,8 +135,12 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
         val o = _obnova.value as? Obnova.Potvrdit ?: return
         _obnova.value = null
         prace("Obnovuji data…") {
-            val novaRada = g.zaloha.obnovit(o.obsah, o.heslo)
-            o.heslo.fill(' ')
+            val novaRada = try {
+                g.zaloha.obnovit(o.obsah, o.heslo)
+            } finally {
+                o.heslo.fill(' ')
+                _maPojistku.value = g.zaloha.maPojistku()
+            }
             _maHeslo.value = true
             g.planovac.naplanovat()
             _hlaska.value = "Obnoveno: " + Format.pocet(o.obsah.pocetSubjektu, "subjekt", "subjekty", "subjektů") +
@@ -135,25 +148,39 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
                 (novaRada?.let {
                     " Pořadová čísla pokračují novou řadou ($it…), aby se neopakovala čísla, " +
                         "která mezitím mohla odejít do EET z jiného zařízení."
-                } ?: "")
+                } ?: "") +
+                (o.dopad.bezCertifikatu.takeIf { it.isNotEmpty() }?.let { " Nahrajte znovu certifikát: ${it.joinToString()}." } ?: "")
         }
     }
 
     // --- Google Drive ------------------------------------------------------------------------
 
     fun zalohovatNaDrive() = sGooglem("Zálohuji na Google Drive…") {
-        g.zaloha.naDrive()
-        _hlaska.value = "Záloha nahrána na Google Drive."
+        val v = g.zaloha.naDrive()
+        _hlaska.value = "Záloha nahrána na Google Drive." + (v.upozorneni?.let { " Pozor: $it" } ?: "")
     }
 
-    fun obnovitZDrive() = sGooglem("Hledám zálohu na Google Drive…") {
-        val f = g.zaloha.najitNaDrive()
-        if (f == null) {
+    /** Vrátí data z doby před poslední obnovou (pojistka je zašifrovaná heslem obnovené zálohy). */
+    fun obnovitPojistku() = prace("Načítám pojistku…") {
+        val data = g.zaloha.pojistka() ?: throw ZalohaException("Pojistka v telefonu není.")
+        _obnova.value = Obnova.Heslo(data)
+    }
+
+    fun obnovitZDrive() = sGooglem("Hledám zálohy na Google Drive…") {
+        val zalohy = g.zaloha.zalohyNaDrive()
+        if (zalohy.isEmpty()) {
             _hlaska.value = "Na Google Drive pro tento účet žádná záloha není."
         } else {
-            _obnova.value = Obnova.Heslo(g.zaloha.stahnoutZDrive(f))
+            _obnova.value = Obnova.VyberDrive(zalohy)
         }
     }
+
+    /** Stáhne vybranou zálohu z Drive a zeptá se na heslo. */
+    fun stahnoutZDrive(f: DriveSoubor) = sGooglem("Stahuji zálohu z Google Drive…") {
+        _obnova.value = Obnova.Heslo(g.zaloha.stahnoutZDrive(f))
+    }
+
+    fun jeTotoZarizeni(f: DriveSoubor): Boolean = g.zaloha.jeTotoZarizeni(f)
 
     fun nastavitDenniZalohu(zapnuto: Boolean) {
         if (!zapnuto) {

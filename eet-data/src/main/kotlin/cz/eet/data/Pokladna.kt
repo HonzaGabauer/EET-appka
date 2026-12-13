@@ -131,15 +131,19 @@ public class Pokladna(
      *
      * U plátce DPH se uloží rozpis podle sazeb: [rozpisDph] (součet musí dát částku), nebo – když
      * je prázdný – celá částka ve výchozí sazbě subjektu. U neplátce se rozpis ignoruje.
+     *
+     * [ocekavanePoradCis]: číslo, které uživatel viděl (QR platba – je ve zprávě pro příjemce). Když
+     * by tržba dostala jiné, nic se neuloží a vyhodí se [EetValidationException].
      */
     public fun evidovat(
         subjektId: Long,
         castkaHalere: Long,
         zpusob: ZpusobPlatby,
         rozpisDph: List<CastDph> = emptyList(),
+        ocekavanePoradCis: String? = null,
     ): DbTrzba {
         if (castkaHalere <= 0) throw EetValidationException("Částka musí být větší než nula.")
-        return vlozit(subjektId, castkaHalere, zpusob, stornoK = null, rozpis = rozpisDph)
+        return vlozit(subjektId, castkaHalere, zpusob, stornoK = null, rozpis = rozpisDph, ocekavanePoradCis = ocekavanePoradCis)
     }
 
     /**
@@ -165,10 +169,17 @@ public class Pokladna(
         stornoK: Long?,
         rozpis: List<CastDph>,
         storno: Boolean = false,
+        ocekavanePoradCis: String? = null,
     ): DbTrzba =
         db.transactionWithResult {
             val s = db.subjektQueries.podleId(subjektId).executeAsOneOrNull()
                 ?: throw EetValidationException("Subjekt $subjektId neexistuje.")
+            if (ocekavanePoradCis != null && ocekavanePoradCis != s.dalsiPoradCis) {
+                throw EetValidationException(
+                    "Pořadové číslo se mezitím změnilo ($ocekavanePoradCis → ${s.dalsiPoradCis}). Tržba se neuložila – " +
+                        "ukažte zákazníkovi nový QR kód.",
+                )
+            }
             val rozpisDph = when {
                 storno -> rozpis
                 !s.platceDph -> emptyList()
@@ -293,3 +304,10 @@ public fun DbTrzba.proEet(): EetTrzba = EetTrzba(
 )
 
 public val DbTrzba.stavTrzby: StavTrzby get() = StavTrzby.valueOf(stav)
+
+/** Identita tržby podle specifikace (eic_popl|id_jednotky|id_pokl|porad_cis|dat_trzby|celk_trzba). */
+public fun DbTrzba.identita(): String = listOf(eic_popl, id_jednotky, id_pokl, porad_cis, dat_trzby, castka).joinToString("|")
+
+/** Tentýž záznam tržby (stejné id i identita) – např. po obnově zálohy pod stejným id. */
+public fun DbTrzba.jeTataTrzba(jina: DbTrzba): Boolean =
+    id == jina.id && subjekt_id == jina.subjekt_id && identita() == jina.identita()

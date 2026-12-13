@@ -13,6 +13,11 @@ public object TestCerts {
 
     public val credentials: EetCredentials by lazy { EetCredentials.fromPkcs12(p12, PASSWORD.toCharArray()) }
 
+    /** Certifikát téhož DIČ, ale „vydaný playgroundem“ (vydavatel obsahuje „playground“). */
+    public val playground: EetCredentials by lazy {
+        EetCredentials.fromPkcs12(generateP12("$EIC, O=playground EETv2 NCA SubCA", 2048), PASSWORD.toCharArray())
+    }
+
     public fun generateP12(cn: String, keySize: Int): ByteArray {
         val dir = Files.createTempDirectory("eet-test").toFile()
         try {

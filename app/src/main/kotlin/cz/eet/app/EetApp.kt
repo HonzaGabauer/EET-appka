@@ -62,7 +62,7 @@ class AppGraph(context: Context) {
 
     val fronta = EetFronta(db, KtorEetTransport(http), certifikaty)
     val planovac = Planovac(context, pokladna)
-    val notifikace = Notifikace(context, pokladna)
+    val notifikace = Notifikace(context, pokladna, nastaveni)
 
     /** Drive API má delší přenosy než EET. */
     private val httpDrive = HttpClient(OkHttp) {

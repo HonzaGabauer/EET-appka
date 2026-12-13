@@ -13,7 +13,10 @@ public data class EetVarovani(val kod: Int, val text: String)
 public sealed class EetOdpoved {
     public abstract val varovani: List<EetVarovani>
 
-    /** Tržba přijata, POK = potvrzení. Na playgroundu končí `-ff` a [test] je true. */
+    /**
+     * Tržba přijata, POK = potvrzení. [test] je true, když odpověď nese `test="true"` nebo POK končí
+     * `-ff` – takový POK není platným potvrzovacím kódem.
+     */
     public data class Potvrzeni(
         val pok: String,
         val test: Boolean,
@@ -96,7 +99,9 @@ public object EetResponseParser {
             if (pok == null || !EetFormat.POK.matches(pok)) {
                 return EetOdpoved.Neplatna("Odpověď EET obsahuje neplatný POK")
             }
-            return EetOdpoved.Potvrzeni(pok, isTrue(p.attrOrNull("test")), uuid, hlavicka?.attrOrNull("dat_prij"), varovani)
+            // POK z neprodukčního prostředí končí „-ff“ (Fiktivní) – i bez atributu test to není platný POK.
+            val test = isTrue(p.attrOrNull("test")) || pok.endsWith("-ff", ignoreCase = true)
+            return EetOdpoved.Potvrzeni(pok, test, uuid, hlavicka?.attrOrNull("dat_prij"), varovani)
         }
         child(odpoved, EetMessageBuilder.NS_EET, "Chyba")?.let { c ->
             val kod = c.attrOrNull("kod")?.toIntOrNull()

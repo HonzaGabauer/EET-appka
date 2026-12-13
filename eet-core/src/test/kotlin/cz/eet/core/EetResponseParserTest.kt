@@ -139,4 +139,13 @@ class EetResponseParserTest {
         )
         assertIs<EetOdpoved.Neplatna>(EetResponseParser.parse(envelope("<foo/>")))
     }
+
+    @Test
+    fun `POK koncici -ff je testovaci i bez atributu test`() {
+        val o = ns(
+            """<tns:Hlavicka uuid_zpravy="123e4567-e89b-42d3-a456-426655440000" dat_prij="2027-03-04T18:25:21+01:00"/>
+              <tns:Potvrzeni pok="987a6be5-6af5-44f3-b4fc-987654321000-ff"/>""",
+        )
+        assertEquals(true, assertIs<EetOdpoved.Potvrzeni>(EetResponseParser.parse(envelope(o))).test)
+    }
 }

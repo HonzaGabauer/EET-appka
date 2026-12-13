@@ -21,7 +21,7 @@ import cz.eet.data.Pokladna
  * Finanční správa tržbu odmítla, certifikát brzy vyprší. Upozorní jen na **nový** problém
  * (vyšší úroveň než minule) – kontrola běží každou hodinu a nesmí otravovat pořád dokola.
  */
-class Notifikace(private val context: Context, private val pokladna: Pokladna) {
+class Notifikace(private val context: Context, private val pokladna: Pokladna, private val nastaveni: Nastaveni) {
     private val prefs = context.getSharedPreferences("notifikace", Context.MODE_PRIVATE)
     private val nm = NotificationManagerCompat.from(context)
 
@@ -113,6 +113,21 @@ class Notifikace(private val context: Context, private val pokladna: Pokladna) {
             }
             prefs.edit { putString(klic, "${s.cert_alias}:$prah") }
         }
+
+        // 4) Denní záloha na Google Drive dlouho neprošla (odhlášený účet, odebraný souhlas…).
+        val z = nastaveni.stavZalohy.value
+        val stara = nastaveni.denniZaloha.value &&
+            (z.posledniMs == null || System.currentTimeMillis() - z.posledniMs > ZALOHA_STARA_MS)
+        if (!stara) {
+            nm.cancel(ID_ZALOHA)
+        } else if (upozornit && !prefs.getBoolean("zaloha", false)) {
+            ukazat(
+                ID_ZALOHA, "Záloha na Google Drive nefunguje",
+                "Poslední úspěšná záloha je starší než 3 dny." + (z.chyba?.let { " $it" } ?: ""),
+                Cil.NASTAVENI,
+            )
+        }
+        prefs.edit { putBoolean("zaloha", stara) }
     }
 
     private fun ukazat(id: Int, nadpis: String, text: String, cil: Cil, den: String? = null, subjekt: Long? = null) {
@@ -141,7 +156,7 @@ class Notifikace(private val context: Context, private val pokladna: Pokladna) {
         }
     }
 
-    enum class Cil { POKLADNA, TRZBY, SUBJEKT }
+    enum class Cil { POKLADNA, TRZBY, SUBJEKT, NASTAVENI }
 
     companion object {
         const val KANAL = "eet-upozorneni"
@@ -150,6 +165,8 @@ class Notifikace(private val context: Context, private val pokladna: Pokladna) {
         const val EXTRA_SUBJEKT = "cz.eet.app.subjekt"
         private const val ID_FRONTA = 1
         private const val ID_ODMITNUTE = 2
+        private const val ID_ZALOHA = 3
         private const val ID_CERT = 100
+        private const val ZALOHA_STARA_MS = 3L * 24 * 60 * 60 * 1000
     }
 }

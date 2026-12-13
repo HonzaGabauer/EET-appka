@@ -18,6 +18,11 @@ fun novaDbSDriverem(): Pair<EetDatabase, SqlDriver> {
     return EetDatabase(driver) to driver
 }
 
+/** Označí všechny čekající tržby jako odeslané (obnova zálohy s neodeslanými tržbami navíc nejde). */
+fun EetDatabase.vseOdeslano() = trzbaQueries.vsechny().executeAsList().filter { it.stav == "CEKA" }.forEachIndexed { i, t ->
+    trzbaQueries.oznacitOdeslano("987a6be5-6af5-44f3-b4fc-%012d-02".format(t.id), 0, null, t.id)
+}
+
 /** Hodiny, které se posouvají jen ručně. */
 class TestClock(var ted: Instant) : Clock() {
     override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -32,9 +37,17 @@ object Odpovedi {
             """xmlns:eet="http://fs.gov.cz/eet/schema/v4"><soapenv:Header/><soapenv:Body><eet:Odpoved>$inner</eet:Odpoved>""" +
             """</soapenv:Body></soapenv:Envelope>"""
 
-    fun potvrzeni(pok: String = "d2da4752-a254-4dc1-a3f7-986a62bcf217-ff", test: Boolean = true, varovani: String = "") =
+    /** Místo [UUID] dosadí falešná brána uuid_zpravy odeslané zprávy. */
+    const val UUID = "{uuid}"
+
+    fun potvrzeni(
+        pok: String = "d2da4752-a254-4dc1-a3f7-986a62bcf217-02",
+        test: Boolean = false,
+        varovani: String = "",
+        uuid: String? = UUID,
+    ) =
         envelope(
-            """<eet:Hlavicka dat_prij="2027-02-01T10:00:00+01:00"/>""" +
+            """<eet:Hlavicka ${uuid?.let { "uuid_zpravy=\"$it\" " }.orEmpty()}dat_prij="2027-02-01T10:00:00+01:00"/>""" +
                 """<eet:Potvrzeni pok="$pok"${if (test) " test=\"true\"" else ""}/>$varovani""",
         )
 

@@ -16,6 +16,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
+import cz.eet.data.DopadObnovy
 import cz.eet.data.DriveAutorizaceException
 import cz.eet.data.DriveSoubor
 import cz.eet.data.DriveZaloha
@@ -96,6 +97,10 @@ class ZalohaSluzba(
     private val zalohaDb = ZalohaDb(db, driver)
     private val hesloSoubor = File(context.filesDir, "zaloha-heslo.bin")
     private val drive = DriveZaloha(http) { GoogleAutorizace.token(context) }
+    private val pojistkaSoubor = File(context.filesDir, "zaloha-pred-obnovou.bin")
+
+    /** Vytvoření a obnova zálohy neběží souběžně (denní záloha × ruční obnova). */
+    private val zamek = Any()
 
     fun maHeslo(): Boolean = hesloSoubor.exists()
 
@@ -116,15 +121,27 @@ class ZalohaSluzba(
         return String(b, Charsets.UTF_8).toCharArray().also { b.fill(0) }
     }
 
+    /** Vytvořená záloha; [chybiCertifikat] = subjekty, jejichž certifikát se nepodařilo přidat. */
+    class Vytvorena(val data: ByteArray, val chybiCertifikat: List<String>) {
+        /** Upozornění pro uživatele, když záloha není úplná (null = je úplná). */
+        val upozorneni: String?
+            get() = chybiCertifikat.takeIf { it.isNotEmpty() }?.let {
+                "Záloha neobsahuje certifikát: ${it.joinToString()}. Nahrajte ho u subjektu znovu."
+            }
+    }
+
     /** Zašifrovaná záloha uloženým heslem. Blokující – volat mimo hlavní vlákno. */
-    fun vytvorit(): ByteArray {
+    fun vytvorit(): Vytvorena = synchronized(zamek) { vytvorit(heslo()) }
+
+    private fun vytvorit(h: CharArray): Vytvorena {
         val tabulky = zalohaDb.export()
-        val aliasy = db.subjektQueries.vsechny().executeAsList().mapNotNull { it.cert_alias }.distinct()
-        val certy = aliasy.mapNotNull { certifikaty.exportovat(it) }
+        val subjekty = db.subjektQueries.vsechny().executeAsList()
+        val certy = subjekty.mapNotNull { it.cert_alias }.distinct().mapNotNull { certifikaty.exportovat(it) }
+        val mame = certy.map { it.alias }.toSet()
+        val chybi = subjekty.filter { it.cert_alias != null && it.cert_alias !in mame }.map { it.nazev }
         val obsah = ZalohaObsah(EetDatabase.Schema.version, Instant.now(), tabulky, certy)
-        val h = heslo()
         try {
-            return ZalohaFormat.zasifrovat(obsah, h)
+            return Vytvorena(ZalohaFormat.zasifrovat(obsah, h), chybi)
         } finally {
             h.fill(' ')
             certy.forEach { it.heslo.fill(' ') }
@@ -133,13 +150,32 @@ class ZalohaSluzba(
 
     fun rozsifrovat(data: ByteArray, heslo: CharArray): ZalohaObsah = ZalohaFormat.rozsifrovat(data, heslo)
 
+    /** Co obnova změní (tržby jen v telefonu, chybějící certifikáty) – pro potvrzovací dialog. */
+    fun dopad(obsah: ZalohaObsah): DopadObnovy = zalohaDb.dopad(obsah)
+
+    /** Pojistka z poslední obnovy: data, která v telefonu byla před ní (zašifrovaná heslem obnovené zálohy). */
+    fun pojistka(): ByteArray? = pojistkaSoubor.takeIf { it.exists() }?.readBytes()
+
+    fun maPojistku(): Boolean = pojistkaSoubor.exists()
+
     /**
      * Nahradí všechna data zálohou. Heslo, kterým šla otevřít, se uloží jako heslo dalších záloh.
      * Vrací pořadové číslo, kterým pokračují subjekty s novou řadou (null = řady pokračují).
+     *
+     * Celá záloha se nejdřív ověří; s neodeslanými tržbami, které v záloze nejsou, obnova nejde. Před změnou se současná data uloží do pojistky (stejné heslo);
+     * databáze a certifikáty se mění tak, aby při chybě zůstalo všechno beze změny
+     * (viz [ZalohaDb.obnovitVse]). Souběžná automatická záloha počká.
      */
-    fun obnovit(obsah: ZalohaObsah, heslo: CharArray): String? {
-        certifikaty.nahraditVse(obsah.certifikaty)
-        val noveRady = zalohaDb.obnovit(obsah)
+    fun obnovit(obsah: ZalohaObsah, heslo: CharArray): String? = synchronized(zamek) {
+        zalohaDb.zkontrolovat(obsah)
+        zalohaDb.dopad(obsah).neodeslanychNavic.takeIf { it > 0 }?.let { throw ZalohaException(ZalohaDb.zakazanoNeodeslane(it)) }
+        if (db.subjektQueries.vsechny().executeAsList().isNotEmpty()) {
+            val pojistka = vytvorit(heslo.copyOf()).data
+            val docasny = File(context.filesDir, "zaloha-pred-obnovou.tmp")
+            docasny.writeBytes(pojistka)
+            if (!docasny.renameTo(pojistkaSoubor)) throw ZalohaException("Nepodařilo se uložit pojistku současných dat. Nic se nezměnilo.")
+        }
+        val noveRady = zalohaDb.obnovitVse(obsah, certifikaty)
         nastavitHeslo(heslo)
         val subjekty = db.subjektQueries.vsechny().executeAsList()
         if (subjekty.none { it.id == nastaveni.vybranySubjekt.value }) nastaveni.vybratSubjekt(subjekty.firstOrNull()?.id)
@@ -147,12 +183,18 @@ class ZalohaSluzba(
         return subjekty.firstOrNull { it.nazev in noveRady }?.dalsiPoradCis
     }
 
-    suspend fun naDrive(): DriveSoubor {
-        val data = vytvorit()
-        return drive.nahrat(data).also { nastaveni.zalohovano(it.zmeneno ?: Instant.now(), null) }
+    suspend fun naDrive(): Vytvorena {
+        val v = vytvorit()
+        val f = drive.nahrat(v.data, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(), nastaveni.idZarizeni)
+        nastaveni.zalohovano(f.zmeneno ?: Instant.now(), v.upozorneni)
+        return v
     }
 
-    suspend fun najitNaDrive(): DriveSoubor? = drive.najit()
+    /** Zálohy na Drive (všechna zařízení na účtu), nejnovější napřed. */
+    suspend fun zalohyNaDrive(): List<DriveSoubor> = drive.seznam()
+
+    /** Záloha nahraná tímto zařízením (podle id instalace). */
+    fun jeTotoZarizeni(f: DriveSoubor): Boolean = f.idZarizeni == nastaveni.idZarizeni
 
     suspend fun stahnoutZDrive(f: DriveSoubor): ByteArray = drive.stahnout(f)
 }
@@ -171,9 +213,17 @@ class ZalohaWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             chyba(g, e.message)
         } catch (e: ZalohaException) {
             chyba(g, e.message)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            chyba(g, "Záloha selhala: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
+    /**
+     * Chyba se zapíše a worker skončí úspěchem – další pokus je zítra (opakovat hned nemá smysl
+     * u chyb, které musí vyřešit uživatel). Když záloha dlouho neprojde, upozorní [Notifikace].
+     */
     private fun chyba(g: AppGraph, text: String?): Result {
         g.nastaveni.zalohovano(null, text ?: "Záloha selhala.")
         return Result.success()

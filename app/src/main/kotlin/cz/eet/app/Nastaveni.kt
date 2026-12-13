@@ -36,6 +36,11 @@ class Nastaveni(context: Context) {
         get() = prefs.getBoolean("notifikaceVyzadany", false)
         set(v) = prefs.edit { putBoolean("notifikaceVyzadany", v) }
 
+    /** Náhodné id této instalace – podle něj se na Drive drží historie záloh tohoto zařízení. */
+    val idZarizeni: String
+        get() = prefs.getString("idZarizeni", null) ?: java.util.UUID.randomUUID().toString().take(8)
+            .also { prefs.edit { putString("idZarizeni", it) } }
+
     private val _denniZaloha = MutableStateFlow(prefs.getBoolean("denniZaloha", false))
     /** Denní automatická záloha na Google Drive. */
     val denniZaloha: StateFlow<Boolean> = _denniZaloha.asStateFlow()
@@ -45,19 +50,31 @@ class Nastaveni(context: Context) {
         _denniZaloha.value = zapnuto
     }
 
-    data class StavZalohy(val posledniMs: Long?, val chyba: String?)
+    /**
+     * [posledniMs] = poslední úspěšná záloha na Drive. [chyba] = poslední pokus selhal, nebo – když
+     * [neuplna] – záloha se nahrála, ale něco v ní chybí (certifikát).
+     */
+    data class StavZalohy(val posledniMs: Long?, val chyba: String?, val neuplna: Boolean = false)
 
     private val _stavZalohy = MutableStateFlow(
-        StavZalohy(prefs.getLong("zalohaMs", -1L).takeIf { it > 0 }, prefs.getString("zalohaChyba", null)),
+        StavZalohy(
+            prefs.getLong("zalohaMs", -1L).takeIf { it > 0 },
+            prefs.getString("zalohaChyba", null),
+            prefs.getBoolean("zalohaNeuplna", false),
+        ),
     )
     val stavZalohy: StateFlow<StavZalohy> = _stavZalohy.asStateFlow()
 
-    /** Úspěch ([cas]) smaže poslední chybu; neúspěch ([cas] null) si chybu zapamatuje. */
+    /**
+     * Úspěch ([cas]) zapíše čas zálohy a [chyba] je případné upozornění na neúplnou zálohu;
+     * neúplnou zálohu nehlásíme jako bezvadnou. Neúspěch ([cas] null) si zapamatuje chybu.
+     */
     fun zalohovano(cas: java.time.Instant?, chyba: String?) {
-        val novy = StavZalohy(cas?.toEpochMilli() ?: _stavZalohy.value.posledniMs, if (cas != null) null else chyba)
+        val novy = StavZalohy(cas?.toEpochMilli() ?: _stavZalohy.value.posledniMs, chyba, neuplna = cas != null && chyba != null)
         prefs.edit {
             novy.posledniMs?.let { putLong("zalohaMs", it) }
             putString("zalohaChyba", novy.chyba)
+            putBoolean("zalohaNeuplna", novy.neuplna)
         }
         _stavZalohy.value = novy
     }
