@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.eet.core.EetFormat
 import cz.eet.data.DriveZaloha
-import cz.eet.data.ZalohaDb
 import cz.eet.data.ZalohaFormat
 import cz.eet.data.db.Subjekt
 import kotlinx.coroutines.launch
@@ -227,7 +226,7 @@ fun ZalohaSekce(zvm: ZalohaViewModel) {
         TextButton(onClick = zvm::obnovitZDrive, enabled = volno) { Text("Obnovit z Google Drive") }
         TextButton(onClick = { zeSouboru.launch(arrayOf("*/*")) }, enabled = volno) { Text("Obnovit ze souboru") }
     }
-    if (maPojistku) TextButton(onClick = zvm::obnovitPojistku, enabled = volno) { Text("Vrátit data před obnovou") }
+    if (maPojistku) TextButton(onClick = zvm::obnovitPojistku, enabled = volno) { Text("Obnovit pojistku (data před obnovou)") }
 
     if (nastavitHeslo) HesloDialog(zvm) { nastavitHeslo = false }
 
@@ -290,32 +289,31 @@ fun ZalohaSekce(zvm: ZalohaViewModel) {
                             Format.pocet(o.obsah.pocetTrzeb, "tržba", "tržby", "tržeb") + ", " +
                             Format.pocet(o.obsah.certifikaty.size, "certifikát", "certifikáty", "certifikátů") + ".",
                     )
-                    Text("Všechna současná data v telefonu se nahradí zálohou.")
-                    if (d.neodeslanychNavic > 0) {
-                        Text(ZalohaDb.zakazanoNeodeslane(d.neodeslanychNavic), color = MaterialTheme.colorScheme.error)
-                    } else if (d.trzebNavic > 0) {
-                        Text(
-                            "V telefonu je ${Format.pocet(d.trzebNavic, "tržba", "tržby", "tržeb")}, které v záloze nejsou – obnova je " +
-                                "smaže (do EET už odešly).",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    Text(
+                        if (d.trzebNavic > 0) {
+                            "V telefonu je ${Format.pocet(d.trzebNavic, "tržba", "tržby", "tržeb")}, které v záloze nejsou – zůstanou " +
+                                "zachované a sloučí se se zálohou" +
+                                (if (d.neodeslanychNavic > 0) " (neodeslané se dál odesílají)." else ".")
+                        } else {
+                            "Tržby a subjekty ze zálohy se sloučí s daty v telefonu, nic se nesmaže."
+                        },
+                    )
+                    Text(
+                        "Nastavení subjektů (název, IBAN, DPH…) bude podle zálohy.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (d.bezCertifikatu.isNotEmpty()) {
                         Text("Záloha neobsahuje certifikát: ${d.bezCertifikatu.joinToString()}. Po obnově ho nahrajte znovu.")
                     }
                     Text(
-                        "Současná data se před obnovou uloží do pojistky v telefonu (stejné heslo); vrátit je jde " +
-                            "v Nastavení → Záloha → „Vrátit data před obnovou“.",
+                        "Pro jistotu se současná data před obnovou uloží i do pojistky v telefonu (stejné heslo) – " +
+                            "Nastavení → Záloha → „Obnovit pojistku“.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             },
-            confirmButton = {
-                if (o.dopad.neodeslanychNavic == 0) TextButton(onClick = zvm::potvrditObnovu) { Text("Obnovit") }
-            },
-            dismissButton = {
-                TextButton(onClick = zvm::zrusitObnovu) { Text(if (o.dopad.neodeslanychNavic > 0) "Zavřít" else "Zrušit") }
-            },
+            confirmButton = { TextButton(onClick = zvm::potvrditObnovu) { Text("Obnovit") } },
+            dismissButton = { TextButton(onClick = zvm::zrusitObnovu) { Text("Zrušit") } },
         )
         null -> Unit
     }

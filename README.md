@@ -103,9 +103,9 @@ heslo nejde obnovit, poznamenejte si ho.
 - **Do souboru** – záloha kamkoli (Stažené, USB, e-mail…).
 - Na novém telefonu: **Obnovit z Google Drive** nebo **Obnovit ze souboru** a zadejte heslo zálohy.
   Na Google Drive zůstává posledních 7 záloh z každého telefonu, při obnově si vyberete kterou.
-  Obnova nahradí všechna data v telefonu. Dokud jsou v telefonu neodeslané tržby, které v záloze
-  nejsou, obnova nejde – nejdřív je odešlete. Současná data si appka před obnovou uloží – vrátíte
-  je tlačítkem **Vrátit data před obnovou**.
+  Obnova data ze zálohy sloučí s tím, co už v telefonu je – tržby z telefonu se nesmažou, ani ty
+  zaevidované po záloze. Nastavení subjektů bude podle zálohy; předchozí stav si appka pro jistotu
+  uloží a vrátíte ho tlačítkem **Obnovit pojistku**.
 
 ## Časté otázky
 

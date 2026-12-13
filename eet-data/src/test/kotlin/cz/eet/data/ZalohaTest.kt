@@ -74,7 +74,11 @@ class ZalohaTest {
 
         // Jiné zařízení (pokladnu nezná) → nová řada; jinak je obsah stejný.
         assertEquals(listOf("Holičství"), noveRady)
-        assertEquals(p1.subjekty().map { it.copy(rada_porad_cis = "Z270201101530-", dalsi_porad_cis = 1) }, p2.subjekty())
+        assertEquals(
+            p1.subjekty().map { it.copy(rada_porad_cis = "Z270201101530-", dalsi_porad_cis = 1) },
+            p2.subjekty().filter { it.nazev != "Bude smazán" },
+        )
+        assertTrue(p2.subjekty().any { it.nazev == "Bude smazán" }) // subjekt z telefonu se sloučením zachová
         assertEquals(p1.zaObdobi(s, java.time.LocalDate.of(2027, 2, 1), java.time.LocalDate.of(2027, 2, 1)),
             p2.zaObdobi(s, java.time.LocalDate.of(2027, 2, 1), java.time.LocalDate.of(2027, 2, 1)))
         // Čísla zůstala čísly (typeof), řada pořadových čísel a AUTOINCREMENT pokračují.
@@ -157,7 +161,7 @@ class ZalohaTest {
         repeat(3) { p.evidovat(s, 100, ZpusobPlatby.HOTOVE) }
         db.vseOdeslano()
         ZalohaDb(db, d).obnovit(stara)
-        assertEquals(1, p.trzbyDne(Pokladna.den(Instant.now())).size)
+        assertEquals(4, p.trzbyDne(Pokladna.den(Instant.now())).size) // novější tržby z telefonu zůstanou
         assertEquals("5", p.evidovat(s, 100, ZpusobPlatby.HOTOVE).porad_cis)
     }
 

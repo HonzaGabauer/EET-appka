@@ -35,6 +35,21 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/** Hláška, když se nejde spojit s Googlem (režim letadlo, bez signálu). */
+const val BEZ_INTERNETU = "Telefon není připojený k internetu, Google Drive teď nejde použít. Zkuste to, až bude připojení."
+
+/**
+ * Srozumitelný popis síťové chyby (místo „Unable to resolve host…“), nebo null, když nejde o síť
+ * (např. chyba zápisu souboru).
+ */
+fun popisSitoveChyby(e: IOException): String? = when {
+    e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException -> BEZ_INTERNETU
+    e is java.net.SocketTimeoutException || e.javaClass.simpleName.contains("Timeout") ->
+        "Google Drive neodpovídá – pomalé nebo přerušené připojení. Zkuste to znovu."
+    e is javax.net.ssl.SSLException || e is java.net.SocketException -> "Spojení s Google Drive se přerušilo. Zkuste to znovu."
+    else -> null
+}
+
 /** Přístup ke Google Drive (scope drive.appdata) přes Google Identity AuthorizationClient. */
 object GoogleAutorizace {
     private val pozadavek = AuthorizationRequest.builder()
@@ -70,10 +85,16 @@ object GoogleAutorizace {
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { k ->
         addOnSuccessListener { k.resume(it) }
         addOnFailureListener { e ->
+            val bezSite = (e as? com.google.android.gms.common.api.ApiException)?.statusCode ==
+                com.google.android.gms.common.api.CommonStatusCodes.NETWORK_ERROR
             k.resumeWithException(
                 ZalohaException(
-                    "Přihlášení ke Googlu selhalo: ${e.message ?: e.javaClass.simpleName}. " +
-                        "Je v telefonu účet Google a appka zaregistrovaná v Google Cloud (viz README)?",
+                    if (bezSite) {
+                        BEZ_INTERNETU
+                    } else {
+                        "Přihlášení ke Googlu selhalo: ${e.message ?: e.javaClass.simpleName}. " +
+                            "Je v telefonu účet Google a appka zaregistrovaná v Google Cloud (viz README)?"
+                    },
                     e,
                 ),
             )
@@ -159,16 +180,15 @@ class ZalohaSluzba(
     fun maPojistku(): Boolean = pojistkaSoubor.exists()
 
     /**
-     * Nahradí všechna data zálohou. Heslo, kterým šla otevřít, se uloží jako heslo dalších záloh.
+     * Obnoví zálohu a sloučí s ní data z telefonu (nic z telefonu se neztratí). Heslo, kterým šla otevřít, se uloží jako heslo dalších záloh.
      * Vrací pořadové číslo, kterým pokračují subjekty s novou řadou (null = řady pokračují).
      *
-     * Celá záloha se nejdřív ověří; s neodeslanými tržbami, které v záloze nejsou, obnova nejde. Před změnou se současná data uloží do pojistky (stejné heslo);
+     * Celá záloha se nejdřív ověří. Před změnou se současná data uloží do pojistky (stejné heslo);
      * databáze a certifikáty se mění tak, aby při chybě zůstalo všechno beze změny
      * (viz [ZalohaDb.obnovitVse]). Souběžná automatická záloha počká.
      */
     fun obnovit(obsah: ZalohaObsah, heslo: CharArray): String? = synchronized(zamek) {
         zalohaDb.zkontrolovat(obsah)
-        zalohaDb.dopad(obsah).neodeslanychNavic.takeIf { it > 0 }?.let { throw ZalohaException(ZalohaDb.zakazanoNeodeslane(it)) }
         if (db.subjektQueries.vsechny().executeAsList().isNotEmpty()) {
             val pojistka = vytvorit(heslo.copyOf()).data
             val docasny = File(context.filesDir, "zaloha-pred-obnovou.tmp")
@@ -208,7 +228,7 @@ class ZalohaWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             g.zaloha.naDrive()
             Result.success()
         } catch (e: IOException) {
-            if (runAttemptCount < 3) Result.retry() else chyba(g, "Síťová chyba: ${e.message}")
+            if (runAttemptCount < 3) Result.retry() else chyba(g, popisSitoveChyby(e) ?: "Síťová chyba: ${e.message}")
         } catch (e: DriveAutorizaceException) {
             chyba(g, e.message)
         } catch (e: ZalohaException) {

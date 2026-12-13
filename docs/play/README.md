@@ -88,7 +88,7 @@ Evidence tržeb EET 2.0 zdarma: částka, platba, odeslat. Bez reklam, bez účt
 
 ```
 <cs-CZ>
-Spolehlivější záloha a obnova: na Google Disku zůstává 7 posledních záloh, při obnově si vyberete kterou. Obnova vás upozorní, co by se smazalo, a nepustí vás dál, dokud nejsou odeslané všechny tržby. Opravy odesílání do EET a QR plateb.
+Spolehlivější záloha a obnova: na Google Disku zůstává 7 posledních záloh, při obnově si vyberete kterou. Obnova data ze zálohy sloučí s tím, co je v telefonu – žádná tržba se neztratí. Opravy odesílání do EET a QR plateb.
 </cs-CZ>
 ```
 

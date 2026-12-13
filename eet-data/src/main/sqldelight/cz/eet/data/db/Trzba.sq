@@ -138,3 +138,17 @@ ORDER BY dat_trzby_ms, id;
 -- Všechny tržby (porovnání se zálohou před obnovou).
 vsechny:
 SELECT * FROM trzba ORDER BY id;
+
+-- Tržba subjektu s daným pořadovým číslem (kolize při slučování zálohy).
+podleCisla:
+SELECT * FROM trzba WHERE subjekt_id = ? AND porad_cis = ?;
+
+-- Slučování zálohy: tatáž tržba je v telefonu v pokročilejším stavu (viz ZalohaDb.sloucit).
+prevzitStav:
+UPDATE trzba
+SET stav = :stav, pok = :pok, pok_test = :pokTest, pocet_pokusu = :pocetPokusu,
+    posledni_chyba = :chyba, posledni_kod = :kod, varovani = :varovani
+WHERE id = :id;
+
+nastavitPokusy:
+UPDATE trzba SET pocet_pokusu = ? WHERE id = ?;

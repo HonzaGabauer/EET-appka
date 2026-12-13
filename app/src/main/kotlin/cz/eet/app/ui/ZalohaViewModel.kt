@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import cz.eet.app.GoogleAutorizace
 import cz.eet.app.ZalohaWorker
 import cz.eet.app.graph
+import cz.eet.app.popisSitoveChyby
 import cz.eet.core.EetCertificateException
 import cz.eet.data.CsvExport
 import cz.eet.data.DopadObnovy
@@ -160,7 +161,10 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
         _hlaska.value = "Záloha nahrána na Google Drive." + (v.upozorneni?.let { " Pozor: $it" } ?: "")
     }
 
-    /** Vrátí data z doby před poslední obnovou (pojistka je zašifrovaná heslem obnovené zálohy). */
+    /**
+     * Obnoví pojistku – data z doby před poslední obnovou (zašifrovaná heslem obnovené zálohy).
+     * I ona se slučuje: nastavení subjektů se vrátí, tržby z obou zůstanou.
+     */
     fun obnovitPojistku() = prace("Načítám pojistku…") {
         val data = g.zaloha.pojistka() ?: throw ZalohaException("Pojistka v telefonu není.")
         _obnova.value = Obnova.Heslo(data)
@@ -239,7 +243,7 @@ class ZalohaViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: EetCertificateException) {
                 _hlaska.value = "Certifikát ze zálohy nejde otevřít: ${e.message}"
             } catch (e: IOException) {
-                _hlaska.value = "Chyba: ${e.message ?: e.javaClass.simpleName}"
+                _hlaska.value = popisSitoveChyby(e) ?: "Chyba: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 _pracuji.value = null
             }

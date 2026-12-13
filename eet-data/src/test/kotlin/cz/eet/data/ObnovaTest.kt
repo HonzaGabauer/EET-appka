@@ -198,28 +198,120 @@ class ObnovaTest {
     }
 
     @Test
-    fun `obnova s neodeslanymi trzbami navic nejde, po odeslani ano`() {
+    fun `slouceni - novejsi trzby z telefonu zustanou vcetne neodeslanych`() {
         val (zaloha, s, dd) = zalohaZTelefonu()
         val (db, d) = dd
         val p = Pokladna(db, clock)
         clock.posun(Duration.ofHours(1))
+        val odeslana = p.evidovat(s, 200, ZpusobPlatby.HOTOVE)
+        db.trzbaQueries.oznacitOdeslano("987a6be5-6af5-44f3-b4fc-987654321001-02", 0, null, odeslana.id)
         val ceka = p.evidovat(s, 300, ZpusobPlatby.KARTA)
         val odmitnuta = p.evidovat(s, 400, ZpusobPlatby.HOTOVE)
         db.trzbaQueries.oznacitChybu("kód 6", 6, null, odmitnuta.id)
-        val pred = stav(db)
-        val u = Uloziste("cert-a")
+        val pred = db.trzbaQueries.vsechny().executeAsList()
+        assertEquals(DopadObnovy(3, 2, emptyList()), ZalohaDb(db, d, clock).dopad(zaloha))
 
-        val e = assertFailsWith<ZalohaException> { ZalohaDb(db, d, clock).obnovitVse(zaloha, u) }
-        assertContains(e.message!!, "neodeslané tržby (2)")
-        assertEquals(pred, stav(db))
-        assertEquals(setOf("cert-a"), u.aliasy())
+        assertEquals(emptyList(), ZalohaDb(db, d, clock).obnovitVse(zaloha, Uloziste("cert-a")))
+        val po = db.trzbaQueries.vsechny().executeAsList()
+        assertEquals(pred.map { it.identita() to it.stav }.toSet(), po.map { it.identita() to it.stav }.toSet())
+        assertEquals(4, po.size) // žádná duplicita
+        assertEquals("987a6be5-6af5-44f3-b4fc-987654321001-02", po.single { it.identita() == odeslana.identita() }.pok)
+        assertEquals(1L, pokladna(db).stavFronty().cekajicich)
+        // Řada pokračuje za nejvyšším číslem – nic se nezopakuje.
+        assertEquals("5", p.evidovat(s, 500, ZpusobPlatby.HOTOVE).porad_cis)
+        assertTrue(ceka.porad_cis in po.map { it.porad_cis })
+    }
 
-        // Odmítnutá zůstává překážkou, dokud se neodešle.
-        db.trzbaQueries.oznacitOdeslano("987a6be5-6af5-44f3-b4fc-987654321005-02", 0, null, ceka.id)
-        assertFailsWith<ZalohaException> { ZalohaDb(db, d, clock).obnovit(zaloha) }
-        p.znovuOdeslat(odmitnuta.id)
-        db.vseOdeslano()
+    private fun pokladna(db: EetDatabase) = Pokladna(db, clock)
+
+    @Test
+    fun `slouceni - tataz trzba prevezme pokrocilejsi stav z telefonu`() {
+        val dd = novaDbSDriverem()
+        val (db, d) = dd
+        val p = Pokladna(db, clock)
+        val s = p.pridatSubjekt("Holičství", TestCerts.EIC, 24, "POKL1")
+        val t = p.evidovat(s, 100, ZpusobPlatby.HOTOVE) // v záloze čeká
+        val zaloha = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(db, d).export(), emptyList())
+        db.trzbaQueries.zamknout(clock.millis(), t.id, clock.millis()) // pokus 1
+        db.trzbaQueries.zamknout(clock.millis(), t.id, clock.millis()) // pokus 2
+        db.trzbaQueries.oznacitOdeslano("987a6be5-6af5-44f3-b4fc-987654321000-02", 0, null, t.id)
+
+        ZalohaDb(db, d, clock).obnovit(zaloha)
+        val po = db.trzbaQueries.vsechny().executeAsList().single()
+        assertEquals(StavTrzby.ODESLANO, po.stavTrzby) // nepošle se znovu
+        assertEquals("987a6be5-6af5-44f3-b4fc-987654321000-02", po.pok)
+        assertEquals(2L, po.pocet_pokusu)
+
+        // Obráceně: v záloze odeslaná, v telefonu (po starší obnově) čekající → zůstane odeslaná.
+        val odeslanaZaloha = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(db, d).export(), emptyList())
+        db.trzbaQueries.oznacitChybu("x", 8, null, po.id)
+        ZalohaDb(db, d, clock).obnovit(odeslanaZaloha)
+        assertEquals(StavTrzby.ODESLANO, db.trzbaQueries.vsechny().executeAsList().single().stavTrzby)
+    }
+
+    @Test
+    fun `slouceni - storno z telefonu se prepoji na spravnou trzbu`() {
+        val (zaloha, s, dd) = zalohaZTelefonu()
+        val (db, d) = dd
+        val p = Pokladna(db, clock)
+        val nova = p.evidovat(s, 700, ZpusobPlatby.HOTOVE)
+        val storno = p.stornovat(nova.id)
+        val stornoStare = p.stornovat(db.trzbaQueries.vsechny().executeAsList().first().id) // storno tržby ze zálohy
+
+        // Obnova na telefon, kde už jsou jiné tržby (jiná id) – storna musí ukazovat na své tržby.
+        val (db2, d2) = novaDbSDriverem()
+        val p2 = Pokladna(db2, clock)
+        val jiny = p2.pridatSubjekt("Jiný", "CZ00000019", 1, "A")
+        repeat(3) { p2.evidovat(jiny, 100, ZpusobPlatby.HOTOVE) }
+        val zTelefonu = ZalohaObsah(EetDatabase.Schema.version, clock.instant(), ZalohaDb(db, d).export(), emptyList())
+        ZalohaDb(db2, d2, clock).obnovit(zaloha)       // nejdřív starší záloha
+        ZalohaDb(db2, d2, clock).obnovit(zTelefonu)    // pak novější (sloučí se)
+        val vse = db2.trzbaQueries.vsechny().executeAsList()
+        assertEquals(3 + 4, vse.size)
+        for (st in listOf(storno, stornoStare)) {
+            val sloucene = vse.single { it.identita() == st.identita() }
+            val puvodni = vse.single { it.id == sloucene.storno_k }
+            assertEquals(-sloucene.castka, puvodni.castka)
+            assertEquals(db.trzbaQueries.podleId(st.storno_k!!).executeAsOne().identita(), puvodni.identita())
+        }
+    }
+
+    @Test
+    fun `slouceni - subjekt a certifikat z telefonu zustanou, novejsi certifikat vyhraje`() {
+        val (zaloha, s, dd) = zalohaZTelefonu() // v záloze cert-a do 2028-01-01
+        val (db, d) = dd
+        val p = Pokladna(db, clock)
+        p.nastavitCertifikat(s, "cert-novy", Instant.parse("2029-01-01T00:00:00Z")) // obnovený certifikát
+        val novy = p.pridatSubjekt("Nový", "CZ00000019", 3, "B")
+        p.nastavitCertifikat(novy, "cert-b", Instant.parse("2028-06-01T00:00:00Z"))
+        p.evidovat(novy, 100, ZpusobPlatby.HOTOVE)
+        val u = Uloziste("cert-novy", "cert-b")
+
         ZalohaDb(db, d, clock).obnovitVse(zaloha, u)
-        assertEquals(1, db.trzbaQueries.vsechny().executeAsList().size)
+        val subjekty = db.subjektQueries.vsechny().executeAsList()
+        assertEquals(setOf("Holičství", "Nový"), subjekty.map { it.nazev }.toSet())
+        assertEquals("cert-novy", subjekty.single { it.nazev == "Holičství" }.cert_alias)
+        assertEquals("cert-b", subjekty.single { it.nazev == "Nový" }.cert_alias)
+        assertEquals(setOf("cert-novy", "cert-b"), u.aliasy()) // cert-a už nic nepoužívá
+        assertEquals(2, db.trzbaQueries.vsechny().executeAsList().size)
+    }
+
+    @Test
+    fun `slouceni - ruzne trzby se stejnym cislem obnovu odmitnou bez zmeny`() {
+        val (zaloha, s, dd) = zalohaZTelefonu() // v záloze tržba č. 1
+        // Jiný telefon se stejnou pokladnou i řadou (bez obnovy) má jinou tržbu č. 1.
+        val (db2, d2) = novaDbSDriverem()
+        val p2 = Pokladna(db2, clock)
+        val s2 = p2.pridatSubjekt("Holičství", TestCerts.EIC, 24, "POKL1")
+        clock.posun(Duration.ofMinutes(5))
+        p2.evidovat(s2, 999, ZpusobPlatby.HOTOVE)
+        val pred = stav(db2)
+        val u = Uloziste()
+        val e = assertFailsWith<ZalohaException> { ZalohaDb(db2, d2, clock).obnovitVse(zaloha, u) }
+        assertContains(e.message!!, "tržba č. 1")
+        assertEquals(pred, stav(db2))
+        assertEquals(emptySet(), u.aliasy())
+        assertEquals(s, s2)
+        assertEquals(1, dd.first.trzbaQueries.vsechny().executeAsList().size)
     }
 }

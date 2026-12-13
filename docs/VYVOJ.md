@@ -92,17 +92,25 @@ zásady ochrany soukromí a postup uzavřeného testu jsou v [docs/play](play/RE
   - na Google Drive do skryté složky appky (`appDataFolder`, scope `drive.appdata`), ručně
     i denně (WorkManager, jen se sítí).
 
-  Obnova nahradí všechna data v telefonu (slučování se nedělá). Když jsou v telefonu neodeslané
-  (čekající nebo odmítnuté) tržby, které v záloze nejsou, obnova **nejde** – nejdřív je třeba je
-  odeslat (kontrola i uvnitř transakce obnovy). Postup (`ZalohaDb.obnovitVse`, `ZalohaSluzba.obnovit`):
+  **Obnova slučuje:** data ze zálohy se spojí s tím, co už je v telefonu, a nic z telefonu se
+  neztratí (`ZalohaDb.sloucit`):
+  - subjekt se páruje podle DIČ + evidenční jednotky + pokladny; nespárovaný (založený po záloze)
+    se přidá i s certifikátem. U spárovaného platí nastavení ze zálohy, certifikát zůstane ten
+    s delší platností (obnovený certifikát z telefonu se neztratí);
+  - tržba se páruje podle identity. U shody platí pokročilejší stav (odeslaná > odmítnutá >
+    čekající) a vyšší počet pokusů – odeslaná se znovu neposílá, opakování má `prvni_zaslani="false"`.
+    Tržby, které v záloze nejsou (i neodeslané), se přidají; storna se přepojí na nová id;
+  - dvě *různé* tržby se stejným pořadovým číslem u téhož subjektu (záloha z jiného telefonu se
+    stejnou řadou) → obnova se odmítne a nic se nezmění.
+
+  Postup (`ZalohaDb.obnovitVse`, `ZalohaSluzba.obnovit`):
   1. celá záloha se ověří dřív, než se cokoli změní: verze, tabulky, každý certifikát jde otevřít
      svým heslem;
-  2. potvrzovací dialog ukáže dopad: kolik (už odeslaných) tržeb v telefonu v záloze není (shoda
-     podle identity tržby) a smaže se; s neodeslanými tlačítko „Obnovit“ chybí; a subjekty,
-     jejichž certifikát v záloze chybí (po obnově jsou bez certifikátu, ne s odkazem na chybějící soubor);
-  3. současná data se uloží do pojistky `files/zaloha-pred-obnovou.bin` (zašifrovaná heslem obnovované
-     zálohy) – vrátit je jde tlačítkem „Vrátit data před obnovou“;
-  4. certifikáty ze zálohy se uloží vedle stávajících, databáze se nahradí v jedné transakci a
+  2. potvrzovací dialog ukáže, kolik tržeb z telefonu v záloze není (zůstanou), a subjekty, kterým
+     bude chybět certifikát (po obnově jsou bez certifikátu, ne s odkazem na chybějící soubor);
+  3. současná data se pro jistotu uloží do pojistky `files/zaloha-pred-obnovou.bin` (zašifrovaná
+     heslem obnovované zálohy) – tlačítko „Obnovit pojistku“; i ta se slučuje;
+  4. certifikáty ze zálohy se uloží vedle stávajících, záloha se vloží a sloučí v jedné transakci a
      teprve pak se smažou certifikáty, na které nic neodkazuje. Při chybě se přidané certifikáty
      smažou a databáze zůstane beze změny. Vytvoření a obnova zálohy neběží souběžně; výsledek
      odeslání, který dorazí až po obnově, se zapíše jen k téže tržbě (stejné id i identita).
