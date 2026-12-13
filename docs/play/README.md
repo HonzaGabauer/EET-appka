@@ -13,6 +13,8 @@
       telefonu (13. 12. 2026).
 - [x] Druhý Android OAuth klient „EET Appka - Google Play“ se SHA-1 klíče pro podepisování
       z Play (4A:E8:37:EF:…:4E:69), založený 13. 12. 2026.
+- [x] Třetí Android OAuth klient pro postkvantový podpisový klíč z Play (2B:48:C9:6D:…:72:FF).
+      Play Console má dva klíče pro podepisování (klasický a postkvantový beta); zaregistrovat oba.
 - [x] Skutečný certifikát z DIS+ se načte (EIČ, platnost). Odeslání naostro až po spuštění
       produkčního EET (1. 1. 2027) – pak hned „Otestovat nastavení“.
 - [ ] Krátký interní nebo uzavřený test s klienty kanceláře před vydáním (povinný test
