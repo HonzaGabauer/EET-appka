@@ -32,6 +32,34 @@ class SpaydCsvTest {
     }
 
     @Test
+    fun `IBAN z cisla uctu`() {
+        assertEquals("CZ6508000000192000145399", Spayd.ibanZCislaUctu("19-2000145399/0800"))
+        assertEquals("CZ6508000000192000145399", Spayd.normalizovatIban("19 - 2000145399 / 0800"))
+        // Příklad z ČNB.
+        assertEquals("CZ6907101781240000004159", Spayd.normalizovatIban("178124-4159/0710"))
+        assertEquals("CZ6907101781240000004159", Spayd.normalizovatIban(Spayd.ibanZCislaUctu("178124-4159/0710")))
+        // Výsledek vždy projde kontrolou IBANu.
+        Spayd.normalizovatIban(Spayd.ibanZCislaUctu("2000145399/0800"))
+        assertFailsWith<EetValidationException> { Spayd.normalizovatIban("19-2000145398/0800") } // modulo 11
+        assertFailsWith<EetValidationException> { Spayd.normalizovatIban("2000145399/080") }
+        assertFailsWith<EetValidationException> { Spayd.normalizovatIban("abc/0800") }
+    }
+
+    @Test
+    fun `cislo uctu z IBAN`() {
+        assertEquals("19-2000145399/0800", Spayd.cisloUctu("CZ65 0800 0000 1920 0014 5399"))
+        assertEquals("2000145399/0800", Spayd.cisloUctu(Spayd.ibanZCislaUctu("2000145399/0800")))
+        assertEquals(null, Spayd.cisloUctu("SK3112000000198742637541"))
+    }
+
+    @Test
+    fun `subjekt s cislem uctu ulozi IBAN`() {
+        val p = Pokladna(novaDb())
+        val id = p.pridatSubjekt("X", "CZ1234567890", 1, "A", "19-2000145399/0800")
+        assertEquals("CZ6508000000192000145399", p.subjekt(id)!!.iban)
+    }
+
+    @Test
     fun `subjekt s chybnym IBAN se neulozi`() {
         val p = Pokladna(novaDb())
         assertFailsWith<EetValidationException> { p.pridatSubjekt("X", "CZ1234567890", 1, "A", "CZ6608000000192000145399") }

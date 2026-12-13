@@ -56,6 +56,7 @@ import cz.eet.data.bereKarty
 import cz.eet.data.jeUkazka
 import cz.eet.data.platceDph
 import cz.eet.data.Dph
+import cz.eet.data.Spayd
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.Row
@@ -75,7 +76,8 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
     var dic by rememberSaveable { mutableStateOf(s?.dic ?: "CZ") }
     var jednotka by rememberSaveable { mutableStateOf(s?.id_jednotky?.toString() ?: "") }
     var pokladna by rememberSaveable { mutableStateOf(s?.id_pokl ?: "1") }
-    var iban by rememberSaveable { mutableStateOf(s?.iban ?: "") }
+    // Český účet ukazujeme jako číslo účtu, IBAN se z něj spočítá při uložení.
+    var iban by rememberSaveable { mutableStateOf(s?.iban?.let { Spayd.cisloUctu(it) ?: it } ?: "") }
     var platceDph by rememberSaveable { mutableStateOf(s?.platceDph ?: false) }
     var bereKarty by rememberSaveable { mutableStateOf(s?.bereKarty ?: true) }
     var sazbyDph by rememberSaveable { mutableStateOf(Dph.sazbyText(s?.sazbyDph ?: Dph.VYCHOZI_SAZBY)) }
@@ -148,8 +150,21 @@ fun SubjektScreen(vm: AppViewModel, puvodniId: Long?, zavrit: () -> Unit) {
                 supportingText = { Text("Libovolné, max. 20 znaků bez diakritiky") },
                 modifier = Modifier.fillMaxWidth(),
             )
+            val vysledek = remember(iban) {
+                iban.trim().takeIf { it.isNotEmpty() }?.let { runCatching { Spayd.normalizovatIban(it) } }
+            }
             OutlinedTextField(
-                iban, { iban = it }, label = { Text("IBAN pro QR platby (nepovinné)") }, singleLine = true,
+                iban, { iban = it }, label = { Text("Číslo účtu nebo IBAN pro QR platby (nepovinné)") }, singleLine = true,
+                supportingText = {
+                    Text(
+                        when {
+                            vysledek == null -> "Např. 19-2000145399/0800 nebo IBAN CZ65…"
+                            vysledek.isSuccess -> "IBAN: " + vysledek.getOrThrow().chunked(4).joinToString(" ")
+                            else -> vysledek.exceptionOrNull()?.message ?: "Neplatné číslo účtu"
+                        },
+                    )
+                },
+                isError = vysledek?.isFailure == true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth(),
             )
