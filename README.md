@@ -23,8 +23,8 @@ EET 2.0 platí od 1. 1. 2027, povinná evidence začíná **1. 2. 2027**.
 
 ## Instalace
 
-Appka bude na [Google Play](https://play.google.com/store/apps/details?id=cz.gabauer.eetpokladna)
-(zatím prochází kontrolou Googlu). Stačí ji nainstalovat, účet ani registrace nejsou potřeba.
+Stáhněte si appku z [Google Play](https://play.google.com/store/apps/details?id=cz.gabauer.eetpokladna).
+Stačí ji nainstalovat, účet ani registrace nejsou potřeba.
 
 ## Co budete potřebovat
 
